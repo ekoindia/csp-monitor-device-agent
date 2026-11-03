@@ -809,6 +809,17 @@ def _device_rules(dev, status, ctx):
                      "If this PC does not use this scanner for Aadhaar services, no action is needed."],
                     blocks=False, category="software"))
 
+    if dev == "microatm" and status.get("old_model"):
+        findings.append(finding(
+            "MICROATM_OLD_MODEL", dev, "SUSPECTED_HARDWARE", "Old micro-ATM model - not supported for transactions",
+            "The micro-ATM is connected, but it is an old model that can no longer do transactions.",
+            "Old Ingenico Telium 2 terminals (such as the iCT220) are no longer supported. They show 'Alert irruption' "
+            "or 'Unauthorized' on their own screen, which Windows cannot see.",
+            "confirmed", [f"Connected model: {status['old_model']} (USB {row.get('vid', '')}:{row.get('pid', '')})"],
+            ["Replace this micro-ATM with a current supported model (for example Ingenico Move 2500).",
+             "Restarting, reinstalling drivers or LLT, or changing the cable will not fix this."],
+            blocks=True, category="hardware"))
+
     if dev == "microatm":
         proc = ctx["cfg"].get("software_process", "")
         sw = ctx["software"]

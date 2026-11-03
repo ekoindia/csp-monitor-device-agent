@@ -333,6 +333,17 @@ EXACT = {
     "If this PC does not use this scanner for Aadhaar services, no action is needed.":
         "अगर यह PC आधार सेवाओं के लिए यह स्कैनर इस्तेमाल नहीं करता, तो कुछ करने की ज़रूरत नहीं है।",
 
+    # --- old micro-ATM model ---
+    "Old micro-ATM model - not supported for transactions": "पुराना माइक्रो-ATM मॉडल - लेन-देन के लिए सपोर्टेड नहीं",
+    "The micro-ATM is connected, but it is an old model that can no longer do transactions.":
+        "माइक्रो-ATM जुड़ा है, पर यह पुराना मॉडल है जो अब लेन-देन नहीं कर सकता।",
+    "Old Ingenico Telium 2 terminals (such as the iCT220) are no longer supported. They show 'Alert irruption' or 'Unauthorized' on their own screen, which Windows cannot see.":
+        "पुराने Ingenico Telium 2 मशीन (जैसे iCT220) अब सपोर्टेड नहीं हैं। इनकी अपनी स्क्रीन पर 'Alert irruption' या 'Unauthorized' आता है, जो Windows नहीं देख सकता।",
+    "Replace this micro-ATM with a current supported model (for example Ingenico Move 2500).":
+        "इस माइक्रो-ATM को किसी नए सपोर्टेड मॉडल से बदलें (जैसे Ingenico Move 2500)।",
+    "Restarting, reinstalling drivers or LLT, or changing the cable will not fix this.":
+        "रीस्टार्ट करने, ड्राइवर या LLT दोबारा इंस्टॉल करने, या केबल बदलने से यह ठीक नहीं होगा।",
+
     # --- micro-ATM application ---
     "The device is connected, but the CSP software that operates it is not running.":
         "डिवाइस जुड़ा है, पर उसे चलाने वाला CSP सॉफ्टवेयर नहीं चल रहा।",
@@ -453,6 +464,9 @@ _RAW = [
     (r"(\d+) days? ago", "{} दिन पहले"),
     # composed summaries
     (r"(.+) \(several services are down at this CSP\)", "{} (इस CSP पर कई सेवाएँ बंद हैं)"),
+    (r"Connected model: (.+) \(USB (.+)\)", "जुड़ा मॉडल: {} (USB {})"),
+    (r"old model \((.+)\) - not supported for transactions, needs replacement",
+     "पुराना मॉडल ({}) - लेन-देन के लिए सपोर्टेड नहीं, बदलना ज़रूरी"),
     # server/software.py
     (r"The (.+) \((.+)\) is not installed", "{} ({}) इंस्टॉल नहीं है"),
     (r"This PC has the matching device but (.+) is not installed, so the device cannot work properly\.",

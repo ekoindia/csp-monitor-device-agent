@@ -487,6 +487,23 @@ def printer_status(configured_name: str, printers: list = None) -> dict:
             "status": "not found — check the printer is connected and installed"}
 
 
+# Micro-ATM models that connect and enumerate fine in Windows but can no longer
+# transact: the old Ingenico Telium 2 generation (iCT220/iCT250/iWL220...,
+# Sagem-era USB vendor 079B) shows "Alert irruption" / "Unauthorized" on its
+# own screen. Windows never reports that, so recognise the model itself.
+# Current Ingenico models (Tetra: Move 2500/5000) use vendor 0B00.
+_OLD_MICROATM_MODELS = (("079B", "0028", "Ingenico Telium 2 (e.g. iCT220 / iCT250 / iWL220)"),)
+
+
+def old_microatm_model(row: dict) -> str:
+    """The label of an old, no-longer-supported micro-ATM model, or ""."""
+    vid, pid = (row.get("vid") or "").upper(), (row.get("pid") or "").upper()
+    for old_vid, old_pid, label in _OLD_MICROATM_MODELS:
+        if vid == old_vid and (pid == old_pid or "telium" in (row.get("name") or "").lower()):
+            return label
+    return ""
+
+
 def microatm_status(configured_name: str, usb_devices: list = None) -> dict:
     """Health of the ONE USB device the CSP configured as their micro-ATM.
     Pass an already-fetched `usb_devices` list to reuse one scan instead of
@@ -498,8 +515,13 @@ def microatm_status(configured_name: str, usb_devices: list = None) -> dict:
     usb_devices = list_usb_devices() if usb_devices is None else usb_devices
     match = _find_by_name_or_prefix(configured_name, usb_devices)
     if match:
-        return {"configured": True, "present": True, "ok": match["ok"], "status": match["status"],
-                "recognised": is_recognised(match, _KNOWN_MICROATM_BRANDS), "_row": match}
+        result = {"configured": True, "present": True, "ok": match["ok"], "status": match["status"],
+                  "recognised": is_recognised(match, _KNOWN_MICROATM_BRANDS), "_row": match}
+        old = old_microatm_model(match)
+        if old:
+            result.update(ok=False, old_model=old,
+                          status="old model (%s) - not supported for transactions, needs replacement" % old)
+        return result
     return {"configured": True, "present": False, "ok": False,
             "status": "not found — check the device is plugged in"}
 
