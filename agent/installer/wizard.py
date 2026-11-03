@@ -373,6 +373,13 @@ def main(argv):
         print("wizard self-test OK (%d screens)" % len(SCREENS))
         return 0
     try:
+        # Reach the server even when the internet provider's DNS answers wrongly (Jio) - see dns_fallback.py.
+        sys.path.insert(0, os.path.dirname(HERE))
+        import dns_fallback
+        dns_fallback.install()
+    except Exception:
+        pass
+    try:
         Wizard().mainloop()
     except Exception as e:
         import traceback

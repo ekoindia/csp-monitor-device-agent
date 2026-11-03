@@ -20,6 +20,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 
 import apply_update
+import dns_fallback
 
 # FIRST, before any other agent module is imported: if an update was interrupted half-way (power cut, crash) put the
 # backed-up files back, so the agent never starts on a mixture of old and new code.
@@ -69,6 +70,8 @@ def main():
                  logging.StreamHandler()],
     )
     singleton.acquire_or_exit()
+    # Reach the server even when the internet provider's DNS answers wrongly (Jio) - see dns_fallback.py.
+    dns_fallback.install()
     try:
         signal.signal(signal.SIGINT, _handle_shutdown_signal)
         signal.signal(signal.SIGTERM, _handle_shutdown_signal)
