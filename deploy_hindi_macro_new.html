@@ -1,0 +1,63 @@
+{% macro diag_panel(c, dev, title, dev_issues) %}
+{# every English text below goes through |tr: Hindi when हिंदी is chosen in the top bar (hindi.py), unchanged otherwise #}
+{% set dg = c[dev ~ '_diag'] %}
+{% set d = dg.detail or {} %}
+{% set impact = d.impact or {} %}
+{% set open_issues = dev_issues | selectattr('status', 'equalto', 'OPEN') | list %}
+{% set past = dev_issues | selectattr('status', 'equalto', 'RESOLVED') | list %}
+<div class="panel">
+  <div class="diag-head">
+    <h2>{{ title | tr }}</h2>
+    {% if c.devices_unknown %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Disconnected - CSP offline' | tr }}</span>
+    <span class="note">{{ 'last diagnosis before going offline:' | tr }} {{ dg.label | tr }}</span>
+    {% else %}<span class="badge badge-{{ dg.colour }}"><span class="dot"></span>{{ dg.label | tr }}</span>{% if dg.severity != 'none' and dg.health_state not in ('NOT_SET_UP', 'UNVERIFIED') %}<span class="sev sev-{{ dg.severity }}">{{ dg.severity | tr }}</span>{% endif %}{% endif %}
+  </div>
+  <p class="diag-summary">{{ dg.summary | tr }}</p>
+  {% if d.verification and d.verification.status == 'recovery_verified' and not open_issues %}
+  <p class="note"><span class="badge badge-green"><span class="dot"></span>{{ 'Recovery verified' | tr }}</span> {{ d.verification.note | tr }} ({{ 'checked' | tr }} {{ d.verification.at | relative_time | tr }})</p>
+  {% endif %}
+
+  {% for f in open_issues %}
+  <div class="issue">
+    <h3>{{ f.title | tr }}<span class="conf conf-{{ f.confidence }}">{{ f.confidence | tr }}</span></h3>
+    <dl>
+      <dt>{{ 'Symptom' | tr }}</dt><dd>{{ f.symptom | tr }}</dd>
+      <dt>{{ 'Likely root cause' | tr }}</dt><dd>{{ f.root_cause | tr }}
+        <div class="note">{% if f.confidence == 'confirmed' %}{{ 'Confirmed: Windows or the device itself reports this.' | tr }}
+        {% elif f.confidence == 'likely' %}{{ 'Likely: the evidence points here, but it is not proven.' | tr }}
+        {% else %}{{ 'Possible lead only - not confirmed.' | tr }}{% endif %}</div></dd>
+      <dt>{{ 'Evidence' | tr }}</dt><dd><ul>{% for e in f.evidence %}<li>{{ e | tr }}</li>{% endfor %}</ul></dd>
+      <dt>{{ 'Affected workflow' | tr }}</dt><dd>
+        {% if impact.workflows %}<ul>{% for w in impact.workflows %}<li>{{ w.name | tr }} <span class="note">({{ ('confirmed by operations' if w.confirmed else 'assumed - not yet confirmed') | tr }}{% if w.needs == 'unknown' %}; {{ 'how it is used is not known' | tr }}{% endif %})</span></li>{% endfor %}</ul>{% else %}{{ 'Not established.' | tr }}{% endif %}</dd>
+      <dt>{{ 'Business impact' | tr }}</dt><dd>{{ impact.assessment | tr }}
+        {% if impact.workaround %}<div class="note">{{ 'Workaround' | tr }}: {{ impact.workaround | tr }}</div>{% endif %}
+        <div class="note">{{ 'Revenue' | tr }}: {{ impact.revenue | tr }}</div></dd>
+      <dt>{{ 'Recommended steps' | tr }}</dt><dd><ol>{% for a in f.actions %}<li>{{ a | tr }}</li>{% endfor %}</ol></dd>
+      <dt>{{ 'Who acts' | tr }}</dt><dd>{% if f.auto_fix %}{% if ui_lang() == 'hi' %}ऑपरेटर की मंज़ूरी चाहिए: CSP एजेंट पेज (http://127.0.0.1:5057) पर <em>Start it now</em> दबा सकता है - अपने-आप कुछ नहीं बदला जाता।{% else %}Operator approval needed: the CSP can click <em>Start it now</em> on the agent page (http://127.0.0.1:5057) - nothing is changed automatically.{% endif %}
+        {% elif f.operator_action %}{{ "Operator action required on the CSP's PC." | tr }}{% else %}{{ 'No action needed.' | tr }}{% endif %}</dd>
+      <dt>{{ 'Was this right?' | tr }}</dt><dd>
+        {% if verdicts.get(f.id) %}<span class="note">{{ 'You said:' | tr }} <strong>{{ verdict_labels[verdicts[f.id]] | tr }}</strong>. {{ 'You can change it:' | tr }}</span>{% else %}<span class="note">{{ 'Your answer helps improve the diagnosis rules. It changes nothing on the PC.' | tr }}</span>{% endif %}
+        <form method="post" action="{{ url_for('ui.diagnosis_feedback') }}" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="issue_id" value="{{ f.id }}">
+          <button class="btn btn-outline btn-sm" name="verdict" value="correct">{{ 'Correct' | tr }}</button>
+          <button class="btn btn-outline btn-sm" name="verdict" value="wrong">{{ 'Wrong' | tr }}</button>
+          <button class="btn btn-outline btn-sm" name="verdict" value="unclear">{{ 'Not sure' | tr }}</button>
+        </form></dd>
+      <dt>{{ 'Timeline' | tr }}</dt><dd>{% if ui_lang() == 'hi' %}{{ f.first_seen | ist }} से ({{ f.first_seen | relative_time | tr }}) &middot; यह समस्या {{ f.occurrences }} बार हुई{% if f.occurrences > 1 %} (यह पहले भी हो चुकी है){% endif %}{% else %}Since {{ f.first_seen | ist }} ({{ f.first_seen | relative_time }}) &middot; occurrence {{ f.occurrences }} of this issue{% if f.occurrences > 1 %} (it has happened before){% endif %}{% endif %}</dd>
+    </dl>
+  </div>
+  {% endfor %}
+
+  {% if d.notes %}<p class="note"><strong>{{ 'Notes' | tr }}</strong> {{ '(informational, not faults):' | tr }}</p><ul class="note">{% for n in d.notes %}<li>{{ n | tr }}</li>{% endfor %}</ul>{% endif %}
+  <details class="more"><summary>{{ 'What was checked and what could not be' | tr }}</summary>
+    <p><strong>{{ "Checked on the CSP's PC:" | tr }}</strong></p><ul>{% for x in d.checked %}<li>{{ x | tr }}</li>{% endfor %}</ul>
+    <p><strong>{{ 'Not checked (needs hardware, vendor access or another integration):' | tr }}</strong></p><ul>{% for x in d.not_checked %}<li>{{ x | tr }}</li>{% endfor %}</ul>
+    <p class="note">{{ 'Last check with no problem found:' | tr }} {% if dg.last_healthy_at %}{{ dg.last_healthy_at | ist }} ({{ dg.last_healthy_at | relative_time | tr }}){% else %}{{ 'never recorded' | tr }}{% endif %}</p>
+  </details>
+  {% if d.actions_taken %}<details class="more"><summary>{{ 'Corrective actions taken on this PC' | tr }}</summary><ul>{% for a in d.actions_taken %}<li>{{ a.t | ist }} - {{ a.action }} {{ a.target }}: {{ a.result }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if past %}<details class="more"><summary>{% if ui_lang() == 'hi' %}पिछली समस्याओं का इतिहास ({{ past | length }}){% else %}Diagnostic history ({{ past | length }} earlier issue{{ 's' if past | length != 1 }}){% endif %}</summary>
+    <table><thead><tr><th>{{ 'Issue' | tr }}</th><th>{{ 'First seen' | tr }}</th><th>{{ 'Resolved' | tr }}</th><th>{{ 'Occurrence' | tr }}</th></tr></thead><tbody>
+    {% for p in past %}<tr><td>{{ p.title | tr }} <span class="note">({{ p.severity | tr }})</span></td><td>{{ p.first_seen | ist }}</td><td>{{ p.resolved_at | ist }}</td><td>{{ p.occurrences }}</td></tr>{% endfor %}
+    </tbody></table></details>{% endif %}
+</div>
+{% endmacro %}

@@ -377,7 +377,7 @@ function loadStatus() {
   }, function () {
     clearTimeout(slowTimer);
     document.getElementById("msg").textContent = "Could not load status from the agent - is it still running?";
-  }, 25000);
+  }, 120000);   // /status can need ~75 s on a weak PC (check() ceiling) plus diagnostics - 25 s gave up too early
 }
 function saveDevices() {
   document.getElementById("msg").textContent = "Saving...";

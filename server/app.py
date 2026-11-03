@@ -4,15 +4,17 @@ import os
 import secrets as _secrets
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, Request, abort, request, url_for
+from flask import Flask, Request, abort, jsonify, redirect, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from api import api_bp
 from api_update import update_bp
-from db import setup
+from db import get_connection, setup
+import hindi
 from routes import ui_bp
 import routes_updates  # noqa: F401  (adds the Agent Updates / Enrollments pages to ui_bp)
 import routes_campaigns  # noqa: F401  (adds the Email Campaigns pages and JSON API to ui_bp)
+import routes_users  # noqa: F401  (Users screen + change-password screen)
 import routes_learning  # noqa: F401  (diagnosis outcomes page and the "was this right?" answers)
 import routes_ai  # noqa: F401  (AI drafting assistant endpoints and the AI quality pages)
 from campaign_public import public_bp
@@ -103,6 +105,7 @@ def create_app() -> Flask:
     app.register_blueprint(growth_bp)
 
     app.jinja_env.globals["csrf_token"] = get_csrf_token
+    app.jinja_env.globals["is_admin"] = lambda: bool(session.get("admin_in"))
 
     def brand_logo():
         """URL of the supplied Eko logo file if it has been placed in static/img/ (svg preferred), else None -
@@ -113,6 +116,9 @@ def create_app() -> Flask:
         return None
     app.jinja_env.globals["brand_logo"] = brand_logo
     app.jinja_env.globals["has_endpoint"] = lambda name: name in app.view_functions
+    # Hindi for the diagnosis panels (relationship managers who do not read English) - see hindi.py
+    app.jinja_env.filters["tr"] = hindi.tr
+    app.jinja_env.globals["ui_lang"] = hindi.current
 
     @app.before_request
     def _csrf_protect():
@@ -122,6 +128,31 @@ def create_app() -> Flask:
         if request.blueprint == "ui" and request.method == "POST":
             if not verify_csrf(request.form.get("csrf_token", "")):
                 abort(400, description="Invalid or missing CSRF token - please reload the page and try again.")
+
+    @app.before_request
+    def _session_guard():
+        """A signed-in account is re-checked on EVERY request: if it was switched off, deleted or its role changed, the session ends at
+        once; and an account that must choose its own password cannot go anywhere else until it has."""
+        if not (session.get("admin_in") or session.get("viewer_in")):
+            return None
+        ep = request.endpoint or ""
+        if ep == "static" or ep.endswith(".static") or ep in ("api.health", "api.readiness"):
+            return None
+        role = "admin" if session.get("admin_in") else "viewer"
+        try:
+            with get_connection() as conn:
+                row = conn.execute("SELECT role, disabled, must_change_password FROM admin_users WHERE login_id=?",
+                                   (session.get("admin_login") or "",)).fetchone()
+        except Exception:                                   # noqa: BLE001 - never lock everyone out because of a DB hiccup
+            return None
+        if row is None or row["disabled"] or row["role"] != role:
+            session.clear()
+            if request.path.startswith("/api/") or "/api/" in request.path:
+                return jsonify({"ok": False, "error": "login required"}), 401
+            return redirect(url_for("ui.login"))
+        if row["must_change_password"] and ep not in ("ui.account_password", "ui.logout", "ui.set_language"):
+            return redirect(url_for("ui.account_password"))
+        return None
 
     @app.after_request
     def _security_headers(resp):

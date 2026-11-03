@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
 import diagnosis
+import hindi
 import learning
 import software
 from db import get_connection
@@ -31,17 +32,41 @@ def _is_online(last_seen: str) -> bool:
     return derive_csp_state(last_seen) == ONLINE
 
 
+def view_only_page():
+    """What a read-only (RM / DC) account sees when it opens something only the administrator may use."""
+    return render_template("forbidden.html"), 403
+
+
 def login_required(fn):
+    """Administrator only. A signed-in read-only viewer is refused (403), anyone else is sent to the login page."""
     @wraps(fn)
     def wrap(*a, **k):
-        if not session.get("admin_in"):
-            return redirect(url_for("ui.login"))
-        return fn(*a, **k)
+        if session.get("admin_in"):
+            return fn(*a, **k)
+        if session.get("viewer_in"):
+            return view_only_page()
+        return redirect(url_for("ui.login"))
     return wrap
+
+
+def read_access_required(fn):
+    """The read-only pages: open to the administrator and to viewers."""
+    @wraps(fn)
+    def wrap(*a, **k):
+        if session.get("admin_in") or session.get("viewer_in"):
+            return fn(*a, **k)
+        return redirect(url_for("ui.login"))
+    return wrap
+
+
+def is_admin():
+    return bool(session.get("admin_in"))
 
 
 @ui_bp.route("/login", methods=["GET", "POST"])
 def login():
+    if request.method == "GET" and (session.get("admin_in") or session.get("viewer_in")):
+        return redirect(url_for("ui.fleet"))
     if request.method == "POST":
         # Per-IP sliding window - slows down password guessing without
         # needing an external service; fine for this single-process deploy.
@@ -53,16 +78,19 @@ def login():
         lid = request.form.get("login_id", "").strip()
         pw = request.form.get("password", "").strip()
         with get_connection() as conn:
-            u = conn.execute("SELECT * FROM admin_users WHERE login_id=?", (lid,)).fetchone()
-        if u and verify_password(pw, u["password"]):
+            u = conn.execute("SELECT * FROM admin_users WHERE lower(login_id)=lower(?)", (lid,)).fetchone()
+        if u and verify_password(pw, u["password"]) and not u["disabled"]:
             session.clear()
-            session["admin_in"] = True
-            session["admin_login"] = lid
+            # Only an administrator gets "admin_in" (which every admin-only check and the Growth platform look at). A viewer gets
+            # its own flag, so anything not explicitly opened to viewers is refused by default.
+            session["admin_in" if u["role"] == "admin" else "viewer_in"] = True
+            session["admin_login"] = u["login_id"]
             with get_connection() as conn:
-                record_audit(conn, lid, "login")
+                record_audit(conn, u["login_id"], "login")
+                conn.execute("UPDATE admin_users SET last_login_at=? WHERE id=?", (datetime.now(timezone.utc).isoformat(timespec="seconds"), u["id"]))
                 conn.commit()
-            log.info("admin login: %s", lid)
-            return redirect(url_for("ui.fleet"))
+            log.info("%s login: %s", "admin" if u["role"] == "admin" else "viewer", u["login_id"])
+            return redirect(url_for("ui.account_password") if u["must_change_password"] else url_for("ui.fleet"))
         log.warning("failed login attempt for login_id=%r from %s", lid, request.remote_addr)
         flash("Invalid credentials")
     return render_template("login.html")
@@ -72,6 +100,18 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("ui.login"))
+
+
+@ui_bp.route("/lang/<code>")
+def set_language(code):
+    """The English / हिंदी switch in the top bar: remembered in a cookie, then back to the same page."""
+    nxt = request.args.get("next", "")
+    if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+        nxt = None                                   # only a path on this site - never an outside redirect
+    resp = redirect(request.script_root + nxt if nxt else url_for("ui.fleet"))
+    resp.set_cookie(hindi.COOKIE, "hi" if code == "hi" else "en", max_age=365 * 86400, samesite="Lax",
+                    secure=request.is_secure, httponly=True)
+    return resp
 
 
 def _load_fleet(conn):
@@ -158,7 +198,7 @@ def _filter_and_sort(csps, q, status_filter, problems_only, sort, direction):
 
 
 @ui_bp.route("/")
-@login_required
+@read_access_required
 def fleet():
     q = (request.args.get("q") or "").strip().lower()
     status_filter = request.args.get("status") or ""
@@ -227,7 +267,7 @@ def fleet():
 
 
 @ui_bp.route("/fleet.csv")
-@login_required
+@read_access_required
 def fleet_csv():
     """CSV export of the CURRENT FILTER (not the current page) - an operator
     exporting "problems only" should get every matching row, not just
@@ -258,7 +298,7 @@ def fleet_csv():
 
 
 @ui_bp.route("/csp/<csp_id>")
-@login_required
+@read_access_required
 def csp_detail(csp_id):
     with get_connection() as conn:
         c = conn.execute("SELECT * FROM csps WHERE csp_id=?", (csp_id,)).fetchone()

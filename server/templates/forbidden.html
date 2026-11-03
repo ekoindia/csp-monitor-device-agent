@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}View only - CSP Device Monitor{% endblock %}
+{% block body %}
+<div class="panel">
+  <h1 style="font-size:1.1rem;margin-top:0">{{ 'This account is view-only' | tr }}</h1>
+  <p class="note">{{ 'You can see the fleet, each CSP and its device problems. Changes are made by the administrator.' | tr }}</p>
+  <p><a class="btn btn-primary" href="{{ url_for('ui.fleet') }}">{{ 'Back to Fleet' | tr }}</a></p>
+</div>
+{% endblock %}

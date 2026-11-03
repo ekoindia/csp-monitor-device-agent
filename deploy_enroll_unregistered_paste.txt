@@ -1,0 +1,62 @@
+cd "$APP_DIR" || { echo "set APP_DIR first"; false; }
+B=~/backup-enroll-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$B" && cp registry.py api_update.py routes_updates.py templates/enrollments.html "$B"/ && echo "backup in $B"
+
+python3 - << 'PYEOF'
+import sys
+P = {
+ "registry.py": [
+  ('''    if not info["known"]:
+        return "unknown_code"''',
+   '''    if not info["known"]:
+        return "not_registered"'''),
+  ('''    "unknown_code": "This CSP code was not found. Please check it, or contact your administrator.",''',
+   '''    "not_registered": "Verified. Your administrator will check your CSP code and name when approving.",'''),
+  ('''    if verdict in ("invalid", "unknown_code", "name_mismatch"):
+        return (404 if verdict == "unknown_code" else 400), {"ok": False, "status": verdict, "message": MESSAGES[verdict]}''',
+   '''    if verdict in ("invalid", "name_mismatch"):
+        return 400, {"ok": False, "status": verdict, "message": MESSAGES[verdict]}'''),
+ ],
+ "api_update.py": [
+  ('ok = verdict in ("ok", "no_name_on_record")',
+   'ok = verdict in ("ok", "no_name_on_record", "not_registered")'),
+ ],
+ "routes_updates.py": [
+  ('''        n_reg = conn.execute("SELECT COUNT(*) c FROM csp_registry").fetchone()["c"]
+    return render_template("enrollments.html", pending=pending, recent=recent, registry_rows=reg, registry_total=n_reg,
+                           norm=registry.normalize_name)''',
+   '''        n_reg = conn.execute("SELECT COUNT(*) c FROM csp_registry").fetchone()["c"]
+        unregistered = {e["csp_id"] for e in pending if not registry.lookup(conn, e["csp_id"])["known"]}
+    return render_template("enrollments.html", pending=pending, recent=recent, registry_rows=reg, registry_total=n_reg,
+                           norm=registry.normalize_name, unregistered=unregistered)'''),
+ ],
+ "templates/enrollments.html": [
+  ('''<td>{{ e.registry_name or '(none on record)' }}</td>''',
+   '''<td>{{ e.registry_name or ('(not in registry)' if e.csp_id in unregistered else '(none on record)') }}</td>'''),
+  ('''      <td>{% if e.replaces_existing %}<span class="badge badge-red"><span class="dot"></span>This CSP already has an agent</span>''',
+   '''      <td>{% if e.replaces_existing %}<span class="badge badge-red"><span class="dot"></span>This CSP already has an agent</span>
+          {% elif e.csp_id in unregistered %}<span class="badge badge-amber"><span class="dot"></span>Not in registry</span><br><span class="note">check the code and name before approving</span>'''),
+  ('''(or you pre-approved that CSP in the registry below).</p>''',
+   '''(or you pre-approved that CSP in the registry below). A CSP does not have to be in the registry first: an approved CSP is added to it automatically.</p>'''),
+  ('''The list of real CSP codes and their official names. The installer checks what the operator types against it.''',
+   '''Optional: CSP codes and their official names. A registered CSP must type a matching name, and can be pre-approved; an unregistered CSP can still enroll but always waits for your approval.'''),
+  ('''&#10;CSP-JH-1042,Sharma Digital Seva Kendra''',
+   '''&#10;1A123456,Sample CSP Name   (the code exactly as the operator types it - no extra prefix)'''),
+ ],
+}
+out, bad = {}, []
+for f, reps in P.items():
+    s = open(f, encoding="utf-8").read()
+    for i, (old, new) in enumerate(reps, 1):
+        if old not in s:
+            bad.append("%s change %d" % (f, i))
+        s = s.replace(old, new)
+    out[f] = s
+if bad:
+    print("NOT APPLIED - these did not match the indev copy:", ", ".join(bad))
+    print("Nothing was changed. Send this output to Claude.")
+    sys.exit(1)
+for f, s in out.items():
+    open(f, "w", encoding="utf-8").write(s)
+print("ALL 4 FILES PATCHED OK")
+PYEOF

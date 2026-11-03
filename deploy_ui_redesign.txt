@@ -1,0 +1,75 @@
+Deploy: dashboard UI redesign (sidebar layout, Fleet Overview, design system)
+=============================================================================
+No database change, no agent change. Data, logins, routes and API endpoints are untouched.
+
+--- STEP 1. On YOUR PC (PowerShell) - copy the 5 new/changed front-end files to the server ----------------
+cd C:\Users\ASUS\Downloads\csp-device-monitor\server
+ssh -p 2222 kapil@indev.eko.in "mkdir -p ~/ui-redesign"
+scp -P 2222 static\ui.css static\app.js templates\base.html templates\fleet.html templates\login.html kapil@indev.eko.in:~/ui-redesign/
+
+--- STEP 2. On the SERVER (ssh -p 2222 kapil@indev.eko.in) - find the source folder of the live container --
+cd ~/csp-heartbeat-v2 && APP_DIR=$(dirname "$(find ~/csp-heartbeat-v2 -maxdepth 4 -name registry.py -not -path '*/tests/*' | head -1)"); echo "APP_DIR=$APP_DIR"; ls ~/ui-redesign
+# must print APP_DIR=/home/kapil/csp-heartbeat-v2/... and the 5 files
+
+--- STEP 3. On the SERVER - back up, copy the files in, apply 3 small code patches -------------------------
+B=~/backup-ui-$(date +%Y%m%d-%H%M%S); mkdir -p "$B/templates" "$B/static" && cp "$APP_DIR"/app.py "$APP_DIR"/routes.py "$B"/ && cp "$APP_DIR"/templates/base.html "$APP_DIR"/templates/fleet.html "$APP_DIR"/templates/login.html "$APP_DIR"/templates/csp_detail.html "$B/templates"/ && cp "$APP_DIR"/static/app.js "$B/static"/ && echo "backup in $B"
+
+cd "$APP_DIR" && python3 - << 'PYEOF'
+import re, sys
+def patch(path, edits):
+    s = open(path, encoding="utf-8").read()
+    for old, new, done_marker in edits:
+        if done_marker in s:
+            continue                                   # already applied
+        if old not in s:
+            print("NOT APPLIED -", path, "did not contain:", old[:70]); sys.exit(1)
+        s = s.replace(old, new, 1)
+    return s
+out = {}
+out["app.py"] = patch("app.py", [
+  ('    app.jinja_env.globals["csrf_token"] = get_csrf_token',
+   '''    app.jinja_env.globals["csrf_token"] = get_csrf_token
+
+    def brand_logo():
+        for name in ("eko-logo.svg", "eko-logo.png", "eko-logo.webp"):
+            if os.path.isfile(os.path.join(app.static_folder, "img", name)):
+                return url_for("static", filename="img/" + name)
+        return None
+    app.jinja_env.globals["brand_logo"] = brand_logo
+    app.jinja_env.globals["has_endpoint"] = lambda name: name in app.view_functions''', "def brand_logo"),
+])
+if not re.search(r"^from flask import .*\burl_for\b", out["app.py"], re.M):
+    out["app.py"] = re.sub(r"^(from flask import [^\n]+)$", r"\1, url_for", out["app.py"], count=1, flags=re.M)
+out["routes.py"] = patch("routes.py", [
+  ("page=page, total_pages=total_pages, refresh=refresh,",
+   "page=page, total_pages=total_pages, page_size=FLEET_PAGE_SIZE, refresh=refresh,", "page_size=FLEET_PAGE_SIZE"),
+])
+out["templates/csp_detail.html"] = patch("templates/csp_detail.html", [
+  ("{% block title %}{{ c.name or c.csp_id }} - CSP Device Monitor{% endblock %}",
+   "{% block title %}{{ c.name or c.csp_id }} - CSP Device Monitor{% endblock %}\n{% block crumb %}<a href=\"{{ url_for('ui.fleet') }}\" style=\"color:inherit;text-decoration:none;font-weight:500\">Fleet</a> <span class=\"sep\">/</span> {{ c.name or c.csp_id }}{% endblock %}",
+   "{% block crumb %}"),
+])
+for path, s in out.items():
+    open(path, "w", encoding="utf-8").write(s)
+print("CODE PATCHES OK")
+PYEOF
+
+cp ~/ui-redesign/ui.css ~/ui-redesign/app.js "$APP_DIR"/static/ && cp ~/ui-redesign/base.html ~/ui-redesign/fleet.html ~/ui-redesign/login.html "$APP_DIR"/templates/ && mkdir -p "$APP_DIR"/static/img && echo "FILES COPIED"
+# STOP if the patch printed "NOT APPLIED" - send that output to Claude (nothing was changed by the patch).
+
+--- STEP 4. On the SERVER - rebuild and restart the dashboard container ------------------------------------
+cd ~/csp-heartbeat-v2 && sudo docker compose up -d --build && sleep 5 && sudo docker ps --filter name=csp-heartbeat-v2 --format '{{.Names}}  {{.Status}}'
+
+--- STEP 5. Check ------------------------------------------------------------------------------------------
+curl -s http://127.0.0.1:8215/login | grep -c "ui.css"         # expect 1
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8215/static/ui.css   # expect 200
+# then open the dashboard in your browser and press Ctrl+F5 once (to load the new stylesheet)
+
+--- OPTIONAL. The real Eko logo ----------------------------------------------------------------------------
+# Put the logo file at  $APP_DIR/static/img/eko-logo.svg  (or .png / .webp), then repeat STEP 4.
+# Until then the sidebar shows the same drawn "eko KIOSK" mark as before.
+#   from your PC:  scp -P 2222 C:\path\to\eko-logo.png kapil@indev.eko.in:~/ui-redesign/
+#   on the server: cp ~/ui-redesign/eko-logo.png "$APP_DIR"/static/img/
+
+--- UNDO ---------------------------------------------------------------------------------------------------
+B=$(ls -d ~/backup-ui-* | tail -1); cp "$B"/app.py "$B"/routes.py "$APP_DIR"/ && cp "$B"/templates/* "$APP_DIR"/templates/ && cp "$B"/static/app.js "$APP_DIR"/static/ && rm -f "$APP_DIR"/static/ui.css && cd ~/csp-heartbeat-v2 && sudo docker compose up -d --build

@@ -1,0 +1,29 @@
+Deploy: English / हिंदी switch (CSP page diagnosis panels, Fleet page, sidebar)
+==============================================================================
+No database change, no agent change. Agents already in the field need nothing - the text is translated on the server.
+
+This version ADDS Hindi into the live files as they are now (it does not replace them), so any other change someone
+deployed is kept. If a live file is not what it expects, it prints STOP and changes nothing. It then tests every page
+(English and Hindi) in a throwaway container before touching the live dashboard.
+
+--- STEP 1. On YOUR PC (PowerShell) - copy the 6 files to the server ----------------------------------------
+cd C:\Users\ASUS\Downloads\csp-device-monitor
+scp -P 2222 deploy_hindi.sh deploy_hindi_patch.py deploy_hindi_macro_orig.html deploy_hindi_macro_new.html server\hindi.py kapil@indev.eko.in:~/hindi/
+
+--- STEP 2. Log in to the server ------------------------------------------------------------------------------
+ssh -p 2222 kapil@indev.eko.in
+
+--- STEP 3. On the SERVER - run it -----------------------------------------------------------------------------
+bash ~/hindi/deploy_hindi.sh
+# must end with:  /lang/hi -> 302  and  DONE: Hindi is live.
+# if it prints STOP or WARNING, paste the output to Claude.
+
+--- STEP 4. In the browser -------------------------------------------------------------------------------------
+Press Ctrl+F5, then click  हिंदी  at the top right (next to admin / Logout). Each person clicks it once in their browser.
+
+--- IMPORTANT ---------------------------------------------------------------------------------------------------
+Whoever copies dashboard files onto this server by hand (as happened on 28 Oct at 13:54) will remove Hindi again
+unless their copy already contains it. Tell them, or just re-run STEP 3 after their deploy - it adds Hindi back.
+
+--- UNDO (on the server, only if needed) ----------------------------------------------------------------------
+bash ~/hindi/deploy_hindi.sh --undo

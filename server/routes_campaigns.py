@@ -46,6 +46,8 @@ def api_login_required(fn):
     @wraps(fn)
     def wrap(*a, **k):
         if not session.get("admin_in"):
+            if session.get("viewer_in"):
+                return jsonify({"ok": False, "error": "this account is view-only"}), 403
             return jsonify({"ok": False, "error": "login required"}), 401
         return fn(*a, **k)
     return wrap

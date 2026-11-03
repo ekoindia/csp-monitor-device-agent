@@ -15,6 +15,7 @@
   ('ui.email_campaigns', 'Email Campaigns', 'mail', ep.startswith('ui.email_')),
   ('growth.index', 'Device Sales', 'cart', false),
   ('ui.enrollments', 'Enrollments', 'enroll', ep == 'ui.enrollments'),
+  ('ui.users_page', 'Users', 'enroll', ep == 'ui.users_page'),
   ('ui.api_keys', 'API Keys', 'key', ep == 'ui.api_keys'),
   ('ui.audit_log', 'Audit Log', 'audit', ep == 'ui.audit_log'),
 ] %}
@@ -49,19 +50,19 @@
         </span>
         {% endif %}
       </a>
-      <div class="brand-text"><strong>CSP Device Monitor</strong><span>Operations console</span></div>
+      <div class="brand-text"><strong>CSP Device Monitor</strong><span>{{ 'Operations console' | tr }}</span></div>
     </div>
     <nav class="side-nav">
-      <div class="nav-label">Monitor</div>
-      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) %}
-        {% if endpoint == 'ui.email_campaigns' or (endpoint == 'ui.enrollments' and has_endpoint is defined and not has_endpoint('ui.email_campaigns')) %}<div class="nav-label">Manage</div>{% endif %}
-        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}" data-tip="{{ label }}" {% if active %}aria-current="page"{% endif %}>
-          {{ icon(ico) }}<span class="label">{{ label }}</span>{% if endpoint == 'ui.enrollments' and pending_enrollments %}<span class="count sev-high" title="{{ pending_enrollments }} waiting for approval">{{ pending_enrollments }}</span>{% endif %}
+      <div class="nav-label">{{ 'Monitor' | tr }}</div>
+      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) and (is_admin() or endpoint in ('ui.fleet', 'ui.software_page', 'ui.diagnosis_learning')) %}
+        {% if endpoint == 'ui.email_campaigns' or (endpoint == 'ui.enrollments' and has_endpoint is defined and not has_endpoint('ui.email_campaigns')) %}<div class="nav-label">{{ 'Manage' | tr }}</div>{% endif %}
+        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}" data-tip="{{ label | tr }}" {% if active %}aria-current="page"{% endif %}>
+          {{ icon(ico) }}<span class="label">{{ label | tr }}</span>{% if endpoint == 'ui.enrollments' and pending_enrollments %}<span class="count sev-high" title="{{ pending_enrollments }} waiting for approval">{{ pending_enrollments }}</span>{% endif %}
         </a>
       {% endfor %}
     </nav>
     <div class="sidebar-foot">
-      <button type="button" class="collapse-btn" id="collapseBtn" aria-label="Collapse sidebar" aria-controls="sidebar">{{ icon('chevrons') }}<span class="label">Collapse</span></button>
+      <button type="button" class="collapse-btn" id="collapseBtn" aria-label="Collapse sidebar" aria-controls="sidebar">{{ icon('chevrons') }}<span class="label">{{ 'Collapse' | tr }}</span></button>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -69,16 +70,22 @@
     <header class="topbar">
       <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">{{ icon('menu') }}</button>
       <div class="crumbs">
-        <span>Console</span><span class="sep">/</span>
-        <strong>{% block crumb %}{{ current[1] if current else 'CSP Device Monitor' }}{% endblock %}</strong>
+        <span>{{ 'Console' | tr }}</span><span class="sep">/</span>
+        <strong>{% block crumb %}{{ (current[1] if current else 'CSP Device Monitor') | tr }}{% endblock %}</strong>
       </div>
       <div class="topbar-right">
-        {% if session.get('admin_login') %}
-        <div class="user-chip" title="Signed in as {{ session.get('admin_login') }}">
-          <span class="avatar" aria-hidden="true">{{ session.get('admin_login')[:1] }}</span><span class="name">{{ session.get('admin_login') }}</span>
+        {% if ui_lang is defined %}
+        <div class="lang-switch" role="group" aria-label="Language / भाषा">
+          <a href="{{ url_for('ui.set_language', code='en', next=request.path) }}" class="btn btn-sm {{ 'btn-primary' if ui_lang() == 'en' else 'btn-outline' }}" lang="en" {% if ui_lang() == 'en' %}aria-current="true"{% endif %}>English</a>
+          <a href="{{ url_for('ui.set_language', code='hi', next=request.path) }}" class="btn btn-sm {{ 'btn-primary' if ui_lang() == 'hi' else 'btn-outline' }}" lang="hi" {% if ui_lang() == 'hi' %}aria-current="true"{% endif %}>हिंदी</a>
         </div>
         {% endif %}
-        <a href="{{ url_for('ui.logout') }}" class="btn btn-outline btn-sm">{{ icon('logout') }}<span>Logout</span></a>
+        {% if session.get('admin_login') %}
+        <a class="user-chip" href="{{ url_for('ui.account_password') }}" title="{{ 'Change my password' | tr }} ({{ session.get('admin_login') }})" style="text-decoration:none;color:inherit">
+          <span class="avatar" aria-hidden="true">{{ session.get('admin_login')[:1] }}</span><span class="name">{{ session.get('admin_login') }}{% if not is_admin() %} <span class="note">({{ 'view only' | tr }})</span>{% endif %}</span>
+        </a>
+        {% endif %}
+        <a href="{{ url_for('ui.logout') }}" class="btn btn-outline btn-sm">{{ icon('logout') }}<span>{{ 'Logout' | tr }}</span></a>
       </div>
     </header>
     <main id="main">

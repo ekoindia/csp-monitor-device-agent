@@ -1,0 +1,593 @@
+"""Hindi for the device-diagnosis panels, for relationship managers who do not read English.
+
+The diagnosis text is written in English by the agent on each CSP's PC (and by software.py here). Translating it HERE, at
+display time, means every agent already in the field shows Hindi at once - no agent update needed. A sentence is matched
+exactly, or by a pattern whose variable parts (a program name, a count, a time) are carried over and translated in turn.
+Anything not recognised is shown in its original English, never dropped or guessed.
+
+Names of Windows screens and menu items (Device Manager, services.msc, 'Start', ...) are kept in English on purpose: that
+is what the person will see on the CSP's screen.
+"""
+import re
+
+from flask import request
+from jinja2 import pass_context
+
+COOKIE = "lang"
+
+
+def current():
+    """'hi' or 'en' - chosen with the toggle in the top bar, remembered in a cookie."""
+    try:
+        return "hi" if request.cookies.get(COOKIE) == "hi" else "en"
+    except RuntimeError:                 # outside a request
+        return "en"
+
+
+@pass_context          # never pre-computed when the template is compiled: the language is per request
+def tr(_ctx, text):
+    """Jinja filter: the Hindi for `text` when Hindi is chosen, else `text` unchanged."""
+    if current() != "hi" or not isinstance(text, str) or not text.strip():
+        return text
+    return translate(text)
+
+
+def translate(text):
+    text = str(text)
+    key = text.strip()
+    if key in EXACT:
+        return EXACT[key]
+    for rx, tpl in _PATTERNS:
+        m = rx.fullmatch(key)
+        if m:
+            return tpl.format(*[translate(g) if g else "" for g in m.groups()])
+    return text
+
+
+# ----------------------------------------------------------------------------------------------- whole sentences
+EXACT = {
+    # --- device names (also used inside other sentences) ---
+    "passbook printer": "पासबुक प्रिंटर", "Passbook printer": "पासबुक प्रिंटर",
+    "micro-ATM": "माइक्रो-ATM", "Micro-ATM": "माइक्रो-ATM",
+    "fingerprint scanner": "फिंगरप्रिंट स्कैनर", "Fingerprint scanner": "फिंगरप्रिंट स्कैनर",
+    "Biometric device (fingerprint scanner)": "बायोमेट्रिक डिवाइस (फिंगरप्रिंट स्कैनर)",
+    "GPS dongle": "GPS डोंगल", "scanner": "स्कैनर", "the device": "डिवाइस",
+    "micro-ATM software": "माइक्रो-ATM सॉफ्टवेयर", "GPS dongle driver": "GPS डोंगल ड्राइवर",
+    "fingerprint scanner software": "फिंगरप्रिंट स्कैनर सॉफ्टवेयर",
+    "Micro-ATM software": "माइक्रो-ATM सॉफ्टवेयर", "GPS dongle software": "GPS डोंगल सॉफ्टवेयर",
+    "Fingerprint scanner software": "फिंगरप्रिंट स्कैनर सॉफ्टवेयर",
+    "the official SBI / Ingenico package": "SBI / Ingenico के आधिकारिक पैकेज",
+    "the driver package supplied for the GPS dongle (WCH CH340/CH341)": "GPS डोंगल के लिए दिए गए ड्राइवर पैकेज (WCH CH340/CH341)",
+    "the SBI-approved Morpho / IDEMIA L1 RD Service package": "SBI द्वारा मंज़ूर Morpho / IDEMIA L1 RD Service पैकेज",
+    "this PC": "यह PC", "never": "कभी नहीं", "no detail": "कोई जानकारी नहीं",
+    "Access is denied": "Windows ने अनुमति नहीं दी (Access is denied)",
+
+    # --- page labels ---
+    "Symptom": "समस्या क्या दिख रही है", "Likely root cause": "संभावित असली कारण", "Evidence": "सबूत",
+    "Affected workflow": "कौन सा काम रुकेगा", "Business impact": "कारोबार पर असर", "Recommended steps": "क्या करें (क्रम से)",
+    "Who acts": "कौन करेगा", "Was this right?": "क्या यह सही था?", "Timeline": "कब से",
+    "Workaround": "दूसरा रास्ता", "Revenue": "कमाई",
+    "Correct": "सही", "Wrong": "गलत", "Not sure": "पक्का नहीं",
+    "Notes": "टिप्पणी", "(informational, not faults):": "(सिर्फ़ जानकारी, खराबी नहीं):",
+    "What was checked and what could not be": "क्या जाँचा गया और क्या नहीं जाँचा जा सका",
+    "Checked on the CSP's PC:": "CSP के PC पर जाँचा गया:",
+    "Not checked (needs hardware, vendor access or another integration):":
+        "नहीं जाँचा गया (इसके लिए हार्डवेयर, वेंडर की पहुँच या किसी और जुड़ाव की ज़रूरत है):",
+    "Last check with no problem found:": "पिछली बार जब कोई समस्या नहीं मिली:", "never recorded": "कभी दर्ज नहीं हुआ",
+    "Corrective actions taken on this PC": "इस PC पर किए गए सुधार",
+    "Recovery verified": "ठीक होने की पुष्टि हुई", "checked": "जाँचा गया",
+    "Issue": "समस्या", "First seen": "पहली बार दिखी", "Resolved": "ठीक हुई", "Occurrence": "कितनी बार", "Not established.": "पता नहीं है।",
+    "Confirmed: Windows or the device itself reports this.": "पक्का: यह Windows या खुद डिवाइस बता रहा है।",
+    "Likely: the evidence points here, but it is not proven.": "संभावित: सबूत इसी ओर इशारा करते हैं, पर यह साबित नहीं है।",
+    "Possible lead only - not confirmed.": "सिर्फ़ एक अंदाज़ा - पक्का नहीं।",
+    "confirmed by operations": "ऑपरेशंस टीम ने पुष्टि की है", "assumed - not yet confirmed": "अनुमान - अभी पुष्टि नहीं हुई",
+    "how it is used is not known": "इसका इस्तेमाल कैसे होता है, पता नहीं",
+    "Operator action required on the CSP's PC.": "CSP के PC पर किसी व्यक्ति को यह काम करना होगा।",
+    "No action needed.": "कुछ करने की ज़रूरत नहीं है।",
+    "Your answer helps improve the diagnosis rules. It changes nothing on the PC.":
+        "आपका जवाब जाँच के नियम सुधारने में मदद करता है। इससे PC पर कुछ नहीं बदलता।",
+    "You said:": "आपने कहा:", "You can change it:": "आप इसे बदल सकते हैं:",
+    "Disconnected - CSP offline": "संपर्क नहीं - CSP ऑफ़लाइन",
+    "last diagnosis before going offline:": "ऑफ़लाइन होने से पहले की आखिरी जाँच:",
+
+    # --- Fleet page ---
+    "Fleet": "सभी CSP", "Fleet Overview": "सभी CSP का हाल",
+    "Monitor CSP devices, connectivity, and operational issues from one place.":
+        "सभी CSP के डिवाइस, कनेक्शन और कामकाज की समस्याएँ एक ही जगह देखें।",
+    "Off": "बंद", "Refresh": "ताज़ा करें", "Connectivity": "कनेक्शन",
+    "Registered but never reported": "दर्ज है पर कभी रिपोर्ट नहीं किया", "never reported": "ने कभी रिपोर्ट नहीं किया",
+    "Total CSPs": "कुल CSP", "Online": "ऑनलाइन", "Stale": "देर से रिपोर्ट", "Offline": "ऑफ़लाइन",
+    "Never reported": "कभी रिपोर्ट नहीं किया",
+    "Device Health & Operational Issues": "डिवाइस की हालत और कामकाज की समस्याएँ",
+    "Live problems on CSPs that are not offline": "जो CSP ऑफ़लाइन नहीं हैं, उनकी अभी चल रही समस्याएँ",
+    "Show CSPs with open problems": "जिन CSP में समस्या है, उन्हें दिखाएँ", "clear": "सब ठीक",
+    "Printer problems": "प्रिंटर की समस्याएँ", "Micro-ATM problems": "माइक्रो-ATM की समस्याएँ",
+    "Biometric problems": "बायोमेट्रिक की समस्याएँ", "GPS problems": "GPS की समस्याएँ",
+    "Unverified devices": "पुष्टि न हुए डिवाइस", "Critical / high issues": "अति गंभीर / गंभीर समस्याएँ",
+    "Connectivity distribution": "कनेक्शन की स्थिति",
+    "No CSP is registered yet. Approve an enrollment or issue an API key to start monitoring.":
+        "अभी कोई CSP दर्ज नहीं है। निगरानी शुरू करने के लिए कोई enrollment मंज़ूर करें या API key जारी करें।",
+    "How statuses are decided": "स्थिति कैसे तय होती है", "Needs attention": "ध्यान देने की ज़रूरत",
+    "Critical / high severity issues": "अति गंभीर / गंभीर समस्याएँ", "Across all devices": "सभी डिवाइस में",
+    "CSPs with a live problem": "जिन CSP में अभी समस्या है", "Plugged in, identity not confirmed": "लगा है, पर पहचान पक्की नहीं",
+    "Click a row to list the affected CSPs; open a CSP for the evidence and recommended steps.":
+        "प्रभावित CSP की सूची के लिए किसी पंक्ति पर क्लिक करें; सबूत और क्या करें, यह देखने के लिए CSP खोलें।",
+    "No open device problems on CSPs that are reporting.": "रिपोर्ट कर रहे CSP में डिवाइस की कोई समस्या नहीं है।",
+    "CSPs": "CSP", "Search CSPs": "CSP खोजें", "Search by name or code…": "नाम या कोड से खोजें…", "Status": "स्थिति",
+    "All statuses": "सभी स्थितियाँ", "Problems only": "सिर्फ़ समस्या वाले", "Filter": "छाँटें", "Clear": "हटाएँ",
+    "Export CSV": "CSV डाउनलोड करें", "CSP ID": "CSP कोड", "Name": "नाम", "Last report": "आखिरी रिपोर्ट",
+    "Printer status": "प्रिंटर", "Micro-ATM status": "माइक्रो-ATM", "Biometric status": "बायोमेट्रिक", "GPS status": "GPS",
+    "Open": "खोलें", "No open problems right now.": "अभी कोई समस्या नहीं है।",
+    "No CSP matches this filter.": "इस छँटाई से कोई CSP नहीं मिला।", "No CSP has reported yet.": "अभी तक किसी CSP ने रिपोर्ट नहीं किया।",
+    "No results": "कुछ नहीं मिला", "OK": "ठीक", "Problem": "समस्या", "Disconnected": "संपर्क नहीं", "CSP offline": "CSP ऑफ़लाइन",
+    "CSP is offline - last reported:": "CSP ऑफ़लाइन है - आखिरी रिपोर्ट:", "Test print:": "टेस्ट प्रिंट:",
+    "This CSP's agent is an older version that doesn't report this device yet - update the agent":
+        "इस CSP का एजेंट पुराना है, वह यह डिवाइस अभी रिपोर्ट नहीं करता - एजेंट अपडेट करें",
+    "Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page.":
+        "डिवाइस लगा है, पर पक्का नहीं हो सका कि यह सही डिवाइस है (कोई आम एंट्री चुनी गई थी)। CSP से एजेंट पेज पर Find my device इस्तेमाल करने को कहें।",
+
+    # --- sidebar / top bar (base.html) ---
+    "Console": "कंसोल", "Agent Updates": "एजेंट अपडेट", "Software": "सॉफ्टवेयर", "Diagnosis Outcomes": "जाँच के नतीजे",
+    "Email Campaigns": "ईमेल कैंपेन", "Device Sales": "डिवाइस बिक्री", "Enrollments": "नए CSP जोड़ना", "API Keys": "API कुंजियाँ", "Audit Log": "ऑडिट लॉग",
+    "Monitor": "निगरानी", "Manage": "प्रबंधन", "Logout": "लॉग आउट", "Collapse": "छोटा करें",
+    "Operations console": "ऑपरेशंस कंसोल",
+
+    # --- confidence / severity ---
+    "confirmed": "पक्का", "likely": "संभावित", "possible": "शायद",
+    "critical": "अति गंभीर", "high": "गंभीर", "medium": "मध्यम", "low": "कम",
+
+    # --- state labels (server/diagnosis.py STATE_LABELS) ---
+    "Healthy": "ठीक है", "Degraded": "ठीक से काम नहीं कर रहा", "Software issue": "सॉफ्टवेयर की समस्या",
+    "Driver issue": "ड्राइवर की समस्या", "Suspected hardware failure": "हार्डवेयर खराब होने का शक",
+    "Service unavailable": "सर्विस बंद है", "Diagnosis required": "जाँच ज़रूरी", "Not connected": "जुड़ा नहीं है",
+    "Unverified": "पुष्टि नहीं हुई", "Not set up": "सेट अप नहीं",
+
+    # --- software table (server/software.py) ---
+    "Up to date": "नया वर्ज़न है", "Out of date": "पुराना वर्ज़न", "Not installed": "इंस्टॉल नहीं है",
+    "Version unknown": "वर्ज़न पता नहीं", "Not needed": "ज़रूरत नहीं",
+    "Restart the PC after installing, then check this page again.":
+        "इंस्टॉल करने के बाद PC रीस्टार्ट करें, फिर यह पेज दोबारा देखें।",
+    "Ask the support team for the package if the CSP does not have it.":
+        "अगर CSP के पास पैकेज नहीं है तो सपोर्ट टीम से माँगें।",
+    "A newer version has been released and this PC still has the old one.":
+        "नया वर्ज़न आ चुका है, पर इस PC पर अभी भी पुराना वर्ज़न है।",
+    "Close the related program before installing and restart the PC afterwards.":
+        "इंस्टॉल करने से पहले उससे जुड़ा प्रोग्राम बंद करें और बाद में PC रीस्टार्ट करें।",
+    "Do not change anything in the middle of a customer's transaction.":
+        "ग्राहक का लेन-देन चलते समय कुछ भी न बदलें।",
+
+    # --- summaries / verification ---
+    "Not set up on this PC": "इस PC पर सेट अप नहीं है",
+    "No problem found by the checks listed below": "नीचे दी गई जाँचों में कोई समस्या नहीं मिली",
+    "No problem found by the checks below": "नीचे दी गई जाँचों में कोई समस्या नहीं मिली",
+    "No problem found, but the device identity is not confirmed (use Find my device)":
+        "कोई समस्या नहीं मिली, पर डिवाइस की पहचान पक्की नहीं है (Find my device इस्तेमाल करें)",
+    "The diagnosis could not be completed": "जाँच पूरी नहीं हो सकी",
+    "Re-checked automatically every 5 minutes; this closes by itself when the cause is fixed.":
+        "हर 5 मिनट में अपने-आप दोबारा जाँच होती है; कारण ठीक होते ही यह अपने-आप बंद हो जाएगा।",
+    "The earlier problem is gone and the latest checks pass.": "पहले वाली समस्या ठीक हो गई है और ताज़ा जाँचें पास हैं।",
+
+    # --- business impact (agent/impact_map.py) ---
+    "Aadhaar-based transactions (AePS): cash withdrawal, balance enquiry, mini-statement":
+        "आधार से लेन-देन (AePS): नकद निकासी, बैलेंस जाँच, मिनी-स्टेटमेंट",
+    "Aadhaar eKYC / biometric customer authentication": "आधार eKYC / ग्राहक की बायोमेट्रिक पहचान",
+    "Card-based cash withdrawal and balance enquiry on the micro-ATM": "माइक्रो-ATM पर कार्ड से नकद निकासी और बैलेंस जाँच",
+    "Passbook printing / passbook update": "पासबुक प्रिंट / पासबुक अपडेट",
+    "Location capture for the CSP's transactions": "CSP के लेन-देन के लिए लोकेशन दर्ज करना",
+    "None known for biometric authentication; card-based services on the micro-ATM are not affected.":
+        "बायोमेट्रिक पहचान का कोई दूसरा रास्ता नहीं है; माइक्रो-ATM पर कार्ड वाली सेवाओं पर असर नहीं है।",
+    "None known for card-based withdrawals and balance enquiries (Aadhaar-based services do not use the micro-ATM and may still work).":
+        "कार्ड से निकासी और बैलेंस जाँच का कोई दूसरा रास्ता नहीं है (आधार वाली सेवाएँ माइक्रो-ATM इस्तेमाल नहीं करतीं, वे शायद चलती रहें)।",
+    "Transactions themselves are not stopped; customers can be given a receipt or asked to return to update the passbook.":
+        "लेन-देन नहीं रुकते; ग्राहक को रसीद दी जा सकती है या पासबुक अपडेट के लिए बाद में बुलाया जा सकता है।",
+    "Not established - the agent has not been told how the CSP application uses the dongle.":
+        "पता नहीं - एजेंट को नहीं बताया गया है कि CSP का ऐप्लिकेशन डोंगल को कैसे इस्तेमाल करता है।",
+    "Not calculable: no transaction or revenue data is connected to the agent. No figure is estimated.":
+        "हिसाब नहीं लगाया जा सकता: एजेंट के पास लेन-देन या कमाई का कोई डेटा नहीं है। कोई अंदाज़ा नहीं लगाया गया।",
+    "Likely affected while this device is down (assumed, not yet confirmed by operations).":
+        "जब तक यह डिवाइस बंद है, काम पर असर पड़ने की संभावना है (अनुमान, ऑपरेशंस टीम ने अभी पुष्टि नहीं की)।",
+    "Affected while this device is down (confirmed by operations).":
+        "जब तक यह डिवाइस बंद है, काम पर असर पड़ता है (ऑपरेशंस टीम ने पुष्टि की है)।",
+    "Impact not established: how the CSP application uses this device is not known to the agent.":
+        "असर पता नहीं: एजेंट को नहीं पता कि CSP का ऐप्लिकेशन इस डिवाइस को कैसे इस्तेमाल करता है।",
+
+    # --- what was / was not checked ---
+    "Whether Windows lists the device (present / not present)": "Windows में डिवाइस दिख रहा है या नहीं",
+    "Windows device status and error code": "Windows में डिवाइस का स्टेटस और एरर कोड",
+    "Driver version and digital signature": "ड्राइवर का वर्ज़न और डिजिटल सिग्नेचर",
+    "Vendor / system services (running state and start mode)": "वेंडर / सिस्टम सर्विस (चल रही है या नहीं, और कैसे शुरू होती है)",
+    "Windows service-crash events in the last 24 hours": "पिछले 24 घंटों में Windows में सर्विस क्रैश होने के रिकॉर्ड",
+    "The scanner's RD service (local status request - never a fingerprint capture)":
+        "स्कैनर की RD सर्विस (सिर्फ़ स्टेटस पूछा गया - फिंगरप्रिंट कभी नहीं लिया जाता)",
+    "The printer's own error state (paper, jam, door, offline) and its print queue":
+        "प्रिंटर का अपना एरर (कागज़, अटका कागज़, ढक्कन, ऑफ़लाइन) और उसकी प्रिंट कतार",
+    "Whether the dongle is sending GPS data (read-only)": "डोंगल GPS डेटा भेज रहा है या नहीं (सिर्फ़ पढ़ा गया)",
+    "Disconnect history (the agent's own observations)": "डिवाइस कितनी बार निकला-जुड़ा (एजेंट का अपना रिकॉर्ड)",
+    "Driver details (the Windows driver query did not answer)": "ड्राइवर की जानकारी (Windows से जवाब नहीं मिला)",
+    "Service state (the Windows service query did not answer)": "सर्विस की स्थिति (Windows से जवाब नहीं मिला)",
+    "Windows event log (could not be read)": "Windows इवेंट लॉग (पढ़ा नहीं जा सका)",
+    "A live fingerprint capture (never done: the agent never collects biometric data)":
+        "असली फिंगरप्रिंट लेना (कभी नहीं किया जाता: एजेंट बायोमेट्रिक डेटा नहीं लेता)",
+    "The banking application's own connection to the scanner (needs the application's logs or an API)":
+        "बैंकिंग ऐप्लिकेशन का स्कैनर से कनेक्शन (इसके लिए ऐप्लिकेशन के लॉग या API चाहिए)",
+    "A transaction-level self-test of the micro-ATM (needs the vendor's SDK or diagnostic tool; a live financial transaction is never used as a test)":
+        "माइक्रो-ATM का लेन-देन वाला सेल्फ़-टेस्ट (इसके लिए वेंडर का SDK या टूल चाहिए; असली पैसों का लेन-देन कभी टेस्ट के लिए नहीं किया जाता)",
+    "Device error codes and logs held by the vendor's software (vendor-specific, not exposed to the agent)":
+        "वेंडर सॉफ्टवेयर में रखे डिवाइस के एरर कोड और लॉग (एजेंट को नहीं दिखते)",
+    "Print quality or alignment on the passbook (only a once-a-day test page is sent)":
+        "पासबुक पर प्रिंट की क्वालिटी या सही जगह छपना (दिन में सिर्फ़ एक टेस्ट पेज भेजा जाता है)",
+    "Location accuracy / satellite fix quality as used by the CSP application":
+        "CSP ऐप्लिकेशन में लोकेशन कितनी सही है / सैटेलाइट सिग्नल की क्वालिटी",
+    "How the CSP application uses the GPS dongle (not known to the agent)":
+        "CSP ऐप्लिकेशन GPS डोंगल को कैसे इस्तेमाल करता है (एजेंट को पता नहीं)",
+
+    # --- Device Manager error causes (agent CM_CODES) ---
+    "Windows reports the device is not configured correctly (driver set-up is incomplete).":
+        "Windows बता रहा है कि डिवाइस ठीक से सेट नहीं है (ड्राइवर पूरा इंस्टॉल नहीं हुआ)।",
+    "The driver may be corrupted, or the PC is low on memory.": "ड्राइवर खराब हो सकता है, या PC में मेमोरी कम है।",
+    "Windows cannot start the device - usually a faulty or incompatible driver; the device itself is a less likely cause.":
+        "Windows डिवाइस चालू नहीं कर पा रहा - आमतौर पर ड्राइवर खराब या गलत होता है; डिवाइस खुद खराब होने की संभावना कम है।",
+    "Windows cannot find enough free resources for the device (a conflict with another device).":
+        "Windows को डिवाइस के लिए खाली संसाधन नहीं मिल रहे (किसी और डिवाइस से टकराव)।",
+    "The device will not work properly until the PC is restarted.": "PC रीस्टार्ट होने तक डिवाइस ठीक से काम नहीं करेगा।",
+    "The device's drivers need to be reinstalled.": "डिवाइस का ड्राइवर दोबारा इंस्टॉल करना होगा।",
+    "Windows has a damaged configuration record (registry) for this device.": "Windows में इस डिवाइस की सेटिंग (रजिस्ट्री) खराब है।",
+    "The device has been DISABLED in Windows (a configuration setting, not a fault).":
+        "Windows में डिवाइस बंद (DISABLED) किया गया है (यह एक सेटिंग है, खराबी नहीं)।",
+    "Windows says the device is not working properly or does not have all its drivers installed.":
+        "Windows कह रहा है कि डिवाइस ठीक से काम नहीं कर रहा या उसके सारे ड्राइवर इंस्टॉल नहीं हैं।",
+    "No driver is installed for this device.": "इस डिवाइस का कोई ड्राइवर इंस्टॉल नहीं है।",
+    "Windows cannot load the driver this device needs.": "Windows इस डिवाइस का ज़रूरी ड्राइवर नहीं चला पा रहा।",
+    "The device's driver service is disabled in Windows.": "Windows में इस डिवाइस की ड्राइवर सर्विस बंद की गई है।",
+    "The device's driver failed while starting.": "डिवाइस का ड्राइवर चालू होते समय फ़ेल हो गया।",
+    "The device's driver is corrupted or missing.": "डिवाइस का ड्राइवर खराब है या है ही नहीं।",
+    "The driver's registry information is missing or damaged.": "ड्राइवर की रजिस्ट्री जानकारी गायब या खराब है।",
+    "Windows loaded the driver but cannot find the device itself - the device or its connection may be faulty.":
+        "Windows ने ड्राइवर चला दिया पर डिवाइस नहीं मिल रहा - डिवाइस या उसका कनेक्शन खराब हो सकता है।",
+    "Windows stopped the device because the DEVICE REPORTED A PROBLEM to it (a hardware, firmware or USB power fault is the usual cause).":
+        "Windows ने डिवाइस बंद कर दिया क्योंकि डिवाइस ने खुद खराबी बताई (आमतौर पर हार्डवेयर, फ़र्मवेयर या USB बिजली की खराबी)।",
+    "An application or service shut this device down.": "किसी प्रोग्राम या सर्विस ने यह डिवाइस बंद कर दिया।",
+    "Windows knows the device but it is not currently connected.": "Windows डिवाइस को पहचानता है पर अभी वह जुड़ा नहीं है।",
+    "The device was prepared for safe removal.": "डिवाइस को सुरक्षित निकालने (safe removal) के लिए तैयार किया गया था।",
+    "The driver was blocked because of a known compatibility problem.": "जानी-पहचानी अनुकूलता समस्या के कारण ड्राइवर रोका गया।",
+    "Windows cannot verify the digital signature of the driver (it will not load it).":
+        "Windows ड्राइवर के डिजिटल सिग्नेचर की पुष्टि नहीं कर पा रहा (इसलिए उसे नहीं चलाएगा)।",
+    "Windows reports a device problem the agent has no specific rule for.":
+        "Windows डिवाइस में समस्या बता रहा है, जिसके लिए एजेंट के पास कोई खास नियम नहीं है।",
+    "The device is registered but not currently connected.": "डिवाइस दर्ज है पर अभी जुड़ा नहीं है।",
+
+    # --- steps used in several findings ---
+    "Check the cable and the USB port; reconnect the device.": "केबल और USB पोर्ट जाँचें; डिवाइस दोबारा लगाएँ।",
+    "Try a different USB port directly on the PC (not a hub).": "PC के किसी दूसरे USB पोर्ट में सीधे लगाएँ (हब में नहीं)।",
+    "Right-click the device -> Update driver -> Browse my computer, and choose that package (or run the vendor's installer).":
+        "डिवाइस पर राइट-क्लिक करें -> Update driver -> Browse my computer, और वह पैकेज चुनें (या वेंडर का इंस्टॉलर चलाएँ)।",
+    "Restart the PC if the installer asks.": "इंस्टॉलर कहे तो PC रीस्टार्ट करें।",
+    "The agent re-checks every 5 minutes; this issue closes itself once Windows reports no error.":
+        "एजेंट हर 5 मिनट में दोबारा जाँचता है; Windows में एरर खत्म होते ही यह समस्या अपने-आप बंद हो जाएगी।",
+    "Unplug the device, wait 10 seconds, and plug it directly into a different USB port on the PC (not a hub).":
+        "डिवाइस निकालें, 10 सेकंड रुकें, और PC के किसी दूसरे USB पोर्ट में सीधे लगाएँ (हब में नहीं)।",
+    "If the device has a detachable cable, try another cable.": "अगर डिवाइस की केबल अलग होती है, तो दूसरी केबल लगाकर देखें।",
+    "Restart the PC and check again.": "PC रीस्टार्ट करें और फिर से जाँचें।",
+    "If Windows still reports this error after the steps above, test the device on another PC. If it fails there too, contact the vendor for inspection, repair or replacement - replacement is justified only after these steps fail.":
+        "ऊपर के कदमों के बाद भी Windows यही एरर दिखाए, तो डिवाइस को दूसरे PC पर जाँचें। वहाँ भी न चले तो जाँच, मरम्मत या बदलने के लिए वेंडर से संपर्क करें - बदलना तभी सही है जब ये सब कदम नाकाम हो जाएँ।",
+    "Right-click the device -> Enable device.": "डिवाइस पर राइट-क्लिक करें -> Enable device।",
+    "If 'Enable device' is not offered, restart the PC.": "अगर 'Enable device' नहीं दिखे, तो PC रीस्टार्ट करें।",
+    "Restart the PC (Windows needs a restart to finish setting this device up).":
+        "PC रीस्टार्ट करें (डिवाइस की सेटिंग पूरी करने के लिए Windows को रीस्टार्ट चाहिए)।",
+    "Right-click the device -> Properties and read the status message; try Update driver.":
+        "डिवाइस पर राइट-क्लिक करें -> Properties और स्टेटस संदेश पढ़ें; Update driver आज़माएँ।",
+    "Restart the PC. If the error returns, contact support with the error code above.":
+        "PC रीस्टार्ट करें। एरर फिर आए तो ऊपर दिए एरर कोड के साथ सपोर्ट से संपर्क करें।",
+    "Open Windows Event Viewer -> Windows Logs -> System and read the error logged for this service.":
+        "Windows Event Viewer खोलें -> Windows Logs -> System, और इस सर्विस का दर्ज एरर पढ़ें।",
+    "Do not keep restarting it repeatedly - the cause needs to be found first.":
+        "इसे बार-बार चालू न करें - पहले कारण पता करना ज़रूरी है।",
+    "Or click 'Start it now' on the agent page (http://127.0.0.1:5057) - it asks for your approval first, tries once, and re-checks.":
+        "या एजेंट पेज (http://127.0.0.1:5057) पर 'Start it now' दबाएँ - यह पहले आपकी मंज़ूरी लेता है, एक बार कोशिश करता है, और फिर जाँचता है।",
+    "This issue closes by itself once the service is running and the next check passes.":
+        "सर्विस चलने लगे और अगली जाँच पास हो जाए, तो यह समस्या अपने-आप बंद हो जाएगी।",
+    "The service is set to start automatically but is stopped (it crashed, was stopped, or failed to start).":
+        "सर्विस अपने-आप चालू होने के लिए सेट है, पर बंद है (क्रैश हुई, किसी ने बंद की, या चालू नहीं हो पाई)।",
+    "The vendor software is unstable (a bad install, a conflict, or a driver/device problem underneath it).":
+        "वेंडर का सॉफ्टवेयर ठीक से नहीं चल रहा (गलत इंस्टॉल, किसी और प्रोग्राम से टकराव, या नीचे ड्राइवर/डिवाइस की समस्या)।",
+    "Check Event Viewer -> Windows Logs -> System for the exact error.": "सही एरर के लिए Event Viewer -> Windows Logs -> System देखें।",
+    "If it still crashes after a clean reinstall, contact the vendor with the event details; check the device on another PC before blaming the hardware.":
+        "पूरा दोबारा इंस्टॉल करने के बाद भी क्रैश हो, तो एरर की जानकारी के साथ वेंडर से संपर्क करें; हार्डवेयर को दोष देने से पहले डिवाइस को दूसरे PC पर जाँचें।",
+    "The device disappeared and reappeared": "डिवाइस गायब होकर फिर दिखा",
+    "An unstable connection - a loose or damaged cable, a faulty USB port or hub, insufficient USB power, or a failing device. The software side is less likely (the device itself keeps dropping off).":
+        "कनेक्शन स्थिर नहीं है - ढीली या खराब केबल, खराब USB पोर्ट या हब, USB से कम बिजली, या डिवाइस खराब हो रहा है। सॉफ्टवेयर की वजह कम संभावित है (डिवाइस खुद बार-बार निकल रहा है)।",
+    "Plug the device directly into a USB port on the PC itself (not a hub or front-panel extension).":
+        "डिवाइस को सीधे PC के USB पोर्ट में लगाएँ (हब या आगे वाले एक्सटेंशन में नहीं)।",
+    "Try a different USB port, then a different cable if it has one.": "दूसरा USB पोर्ट आज़माएँ, फिर हो सके तो दूसरी केबल।",
+    "Check the cable is not bent or loose; avoid moving the device while it is in use.":
+        "देखें कि केबल मुड़ी या ढीली न हो; इस्तेमाल के समय डिवाइस को न हिलाएँ।",
+    "If it keeps disconnecting after the cable and port were changed, contact the vendor for repair; replacement is justified only once those steps have been tried.":
+        "केबल और पोर्ट बदलने के बाद भी बार-बार निकले, तो मरम्मत के लिए वेंडर से संपर्क करें; बदलना तभी सही है जब ये कदम आज़मा लिए गए हों।",
+
+    # --- fingerprint RD service ---
+    "The scanner's RD service answered READY.": "स्कैनर की RD सर्विस ने READY जवाब दिया।",
+    "The scanner's RD service answered NOT READY. Some scanners report this until their first use; it is not treated as a fault.":
+        "स्कैनर की RD सर्विस ने NOT READY जवाब दिया। कुछ स्कैनर पहली बार इस्तेमाल तक ऐसा बताते हैं; इसे खराबी नहीं माना जाता।",
+    "The scanner's RD service is running but not answering": "स्कैनर की RD सर्विस चल रही है पर जवाब नहीं दे रही",
+    "A scanner software service is running, but nothing answers on the RD service ports (11100-11120).":
+        "स्कैनर की सर्विस चल रही है, पर RD सर्विस के पोर्ट (11100-11120) पर कोई जवाब नहीं आ रहा।",
+    "The RD service is hung or blocked (by a firewall/antivirus, or a port conflict), or it needs the scanner to be re-detected.":
+        "RD सर्विस अटकी है या रुकी हुई है (फ़ायरवॉल/एंटीवायरस या पोर्ट टकराव से), या स्कैनर को दोबारा पहचानना ज़रूरी है।",
+    "No RD service answered on ports 11100-11120": "पोर्ट 11100-11120 पर किसी RD सर्विस ने जवाब नहीं दिया",
+    "Restart the RD service: services.msc -> find it -> right-click -> Restart (Administrator rights may be needed).":
+        "RD सर्विस रीस्टार्ट करें: services.msc -> सर्विस ढूँढें -> राइट-क्लिक -> Restart (Administrator अधिकार चाहिए हो सकते हैं)।",
+    "Make sure antivirus/firewall is not blocking local connections to ports 11100-11120.":
+        "देखें कि एंटीवायरस/फ़ायरवॉल पोर्ट 11100-11120 के लोकल कनेक्शन न रोक रहा हो।",
+    "If it keeps happening, repair or reinstall the vendor-approved RD service.":
+        "बार-बार हो तो वेंडर की मंज़ूर RD सर्विस को रिपेयर करें या दोबारा इंस्टॉल करें।",
+    "The agent re-checks every 5 minutes and closes this by itself when the service answers.":
+        "एजेंट हर 5 मिनट में दोबारा जाँचता है और सर्विस के जवाब देते ही इसे अपने-आप बंद कर देगा।",
+    "No RD service was found for this scanner": "इस स्कैनर के लिए कोई RD सर्विस नहीं मिली",
+    "The vendor's RD service may not be installed or is not running (some run as an application in the system tray, not as a Windows service).":
+        "वेंडर की RD सर्विस शायद इंस्टॉल नहीं है या चल नहीं रही (कुछ RD सर्विस सिस्टम ट्रे में प्रोग्राम की तरह चलती हैं, Windows सर्विस की तरह नहीं)।",
+    "No vendor service found in Windows services": "Windows सर्विस में वेंडर की कोई सर्विस नहीं मिली",
+    "If this CSP does Aadhaar-based (AePS/eKYC) work on this PC: open the vendor's RD service application (check the system tray) and make sure it is running.":
+        "अगर यह CSP इस PC पर आधार वाला काम (AePS/eKYC) करता है: वेंडर का RD सर्विस प्रोग्राम खोलें (सिस्टम ट्रे में देखें) और पक्का करें कि वह चल रहा है।",
+    "If it is not installed, install the vendor-approved RD service for this scanner model, then restart the PC.":
+        "अगर इंस्टॉल नहीं है, तो इस स्कैनर मॉडल की वेंडर-मंज़ूर RD सर्विस इंस्टॉल करें, फिर PC रीस्टार्ट करें।",
+    "If this PC does not use this scanner for Aadhaar services, no action is needed.":
+        "अगर यह PC आधार सेवाओं के लिए यह स्कैनर इस्तेमाल नहीं करता, तो कुछ करने की ज़रूरत नहीं है।",
+
+    # --- micro-ATM application ---
+    "The device is connected, but the CSP software that operates it is not running.":
+        "डिवाइस जुड़ा है, पर उसे चलाने वाला CSP सॉफ्टवेयर नहीं चल रहा।",
+    "The application was closed or crashed.": "प्रोग्राम बंद कर दिया गया या क्रैश हो गया।",
+    "If it closes again by itself, restart the PC; if it still crashes, contact the application's support with the time it happened.":
+        "फिर से अपने-आप बंद हो तो PC रीस्टार्ट करें; फिर भी क्रैश हो तो समय बताकर उस प्रोग्राम के सपोर्ट से संपर्क करें।",
+    "The program itself is unstable (a damaged install, a conflict with other software, or a problem underneath it). The device is not the cause: Windows still sees it.":
+        "प्रोग्राम खुद ठीक से नहीं चल रहा (खराब इंस्टॉल, किसी और सॉफ्टवेयर से टकराव, या नीचे कोई समस्या)। डिवाइस इसका कारण नहीं है: Windows उसे अभी भी देख रहा है।",
+    "Restart the PC once, then open the software again and check it stays open.":
+        "PC एक बार रीस्टार्ट करें, फिर सॉफ्टवेयर खोलें और देखें कि वह खुला रहता है।",
+    "Do not repeat a payment if one was in progress when it crashed: check its status first.":
+        "क्रैश के समय कोई भुगतान चल रहा था तो उसे दोबारा न करें: पहले उसका स्टेटस जाँचें।",
+    "Tell the support team the crash times listed above.": "ऊपर दिए क्रैश के समय सपोर्ट टीम को बताएँ।",
+    "Windows recorded the program crashing or freezing. A single crash is often a one-off.":
+        "Windows ने प्रोग्राम का क्रैश होना या अटकना दर्ज किया है। एक बार का क्रैश अक्सर इक्का-दुक्का होता है।",
+    "If it crashes again, the agent will flag it as unstable.": "फिर क्रैश हुआ तो एजेंट इसे 'ठीक से नहीं चल रहा' बताएगा।",
+
+    # --- GPS ---
+    "The dongle is sending valid GPS data. It has a satellite fix.": "डोंगल सही GPS डेटा भेज रहा है। सैटेलाइट सिग्नल मिल रहा है।",
+    "The dongle is sending valid GPS data. It has no satellite fix yet (normal indoors).":
+        "डोंगल सही GPS डेटा भेज रहा है। अभी सैटेलाइट सिग्नल नहीं मिला (घर/दुकान के अंदर यह सामान्य है)।",
+    "No GPS data was heard on the port. This check only understands common NMEA speeds, so it is not treated as a fault.":
+        "पोर्ट पर कोई GPS डेटा नहीं मिला। यह जाँच सिर्फ़ आम NMEA स्पीड समझती है, इसलिए इसे खराबी नहीं माना जाता।",
+    "The GPS port is in use by another program, so the data check was skipped.":
+        "GPS पोर्ट कोई और प्रोग्राम इस्तेमाल कर रहा है, इसलिए डेटा जाँच छोड़ दी गई।",
+
+    # --- printer ---
+    "The Windows Print Spooler service is stopped": "Windows की Print Spooler सर्विस बंद है",
+    "Nothing can print on this PC while the Print Spooler is stopped.": "Print Spooler बंद रहने तक इस PC से कुछ भी प्रिंट नहीं होगा।",
+    "The Print Spooler service crashed or was stopped.": "Print Spooler सर्विस क्रैश हुई या बंद की गई।",
+    "Press Win+R, type services.msc, find 'Print Spooler', right-click -> Start (Administrator rights may be needed).":
+        "Win+R दबाएँ, services.msc टाइप करें, 'Print Spooler' ढूँढें, राइट-क्लिक -> Start (Administrator अधिकार चाहिए हो सकते हैं)।",
+    "Or click 'Start it now' on the agent page - it asks for your approval first and tries once.":
+        "या एजेंट पेज पर 'Start it now' दबाएँ - यह पहले आपकी मंज़ूरी लेता है और एक बार कोशिश करता है।",
+    "The agent already tried to start it and it failed - check Event Viewer -> System for the Print Spooler error.":
+        "एजेंट इसे चालू करने की कोशिश कर चुका है और नाकाम रहा - Event Viewer -> System में Print Spooler का एरर देखें।",
+    "If the spooler stops again by itself, a corrupted print job or printer driver is the usual cause: clear the print queue and update the driver.":
+        "Spooler फिर अपने-आप बंद हो, तो आमतौर पर कोई खराब प्रिंट जॉब या प्रिंटर ड्राइवर कारण होता है: प्रिंट कतार खाली करें और ड्राइवर अपडेट करें।",
+    "A physical/consumable condition reported by the printer itself - not a driver or software fault.":
+        "यह प्रिंटर ने खुद बताया है (कागज़/रिबन/ढक्कन जैसी चीज़) - ड्राइवर या सॉफ्टवेयर की खराबी नहीं।",
+    "The agent re-checks every 5 minutes and closes this by itself once the printer reports no error.":
+        "एजेंट हर 5 मिनट में दोबारा जाँचता है और प्रिंटर का एरर खत्म होते ही इसे अपने-आप बंद कर देगा।",
+    "paper is running low": "कागज़ कम है", "the printer reports it is OUT OF PAPER": "प्रिंटर में कागज़ खत्म है",
+    "the printer reports its door or cover is OPEN": "प्रिंटर का ढक्कन/कवर खुला है",
+    "the printer reports a PAPER JAM": "प्रिंटर में कागज़ अटका है", "the printer reports it is OFFLINE": "प्रिंटर ऑफ़लाइन है",
+    "the printer reports it needs SERVICE": "प्रिंटर को सर्विस की ज़रूरत है", "ribbon/toner is running low": "रिबन/टोनर कम है",
+    "the printer reports NO RIBBON/TONER": "प्रिंटर में रिबन/टोनर नहीं है", "the output tray is full": "आउटपुट ट्रे भरी है",
+    "Refill paper soon.": "जल्दी कागज़ भरें।",
+    "Load paper (or the passbook feeder) and press the printer's feed/online button.":
+        "कागज़ (या पासबुक फ़ीडर) लगाएँ और प्रिंटर का feed/online बटन दबाएँ।",
+    "Close the printer's door/cover completely.": "प्रिंटर का ढक्कन/कवर पूरी तरह बंद करें।",
+    "Switch the printer off, remove the jammed paper carefully, switch on again.":
+        "प्रिंटर बंद करें, अटका कागज़ ध्यान से निकालें, फिर चालू करें।",
+    "If jams keep returning with clean, correct paper, the paper path may need servicing.":
+        "साफ़ और सही कागज़ के साथ भी कागज़ बार-बार अटके, तो प्रिंटर की सर्विसिंग करानी पड़ सकती है।",
+    "Check the printer is switched on and its cable is firmly connected.": "देखें कि प्रिंटर चालू है और उसकी केबल ठीक से लगी है।",
+    "Press the printer's online button; clear any error light.": "प्रिंटर का online बटन दबाएँ; कोई एरर लाइट हो तो उसे हटाएँ।",
+    "Switch it off and on. If the error light returns, contact the printer vendor for service.":
+        "बंद करके चालू करें। एरर लाइट फिर आए तो सर्विस के लिए प्रिंटर वेंडर से संपर्क करें।",
+    "Replace the ribbon/toner soon.": "जल्दी रिबन/टोनर बदलें।", "Replace the ribbon/toner.": "रिबन/टोनर बदलें।",
+    "Empty the output tray.": "आउटपुट ट्रे खाली करें।",
+    "The printer is set to 'Use Printer Offline'": "प्रिंटर 'Use Printer Offline' पर सेट है",
+    "Windows will hold all print jobs while this setting is on, even though the printer is connected.":
+        "यह सेटिंग चालू रहने तक Windows सारे प्रिंट रोक कर रखेगा, भले प्रिंटर जुड़ा हो।",
+    "The 'Use Printer Offline' option is ticked in Windows (set by a person, or by Windows after losing contact once).":
+        "Windows में 'Use Printer Offline' पर टिक लगा है (किसी ने लगाया, या एक बार संपर्क टूटने पर Windows ने खुद लगाया)।",
+    "Open Settings -> Bluetooth & devices -> Printers & scanners -> the printer -> Open print queue.":
+        "Settings खोलें -> Bluetooth & devices -> Printers & scanners -> प्रिंटर -> Open print queue।",
+    "In the queue window choose Printer menu and untick 'Use Printer Offline'.":
+        "कतार वाली विंडो में Printer मेन्यू चुनें और 'Use Printer Offline' का टिक हटाएँ।",
+    "If it switches itself offline again, check the cable and replace it if damaged.":
+        "फिर से अपने-आप ऑफ़लाइन हो, तो केबल जाँचें और खराब हो तो बदलें।",
+    "Documents have been waiting in the printer's queue for more than 30 minutes.":
+        "प्रिंटर की कतार में दस्तावेज़ 30 मिनट से ज़्यादा से रुके हैं।",
+    "A job is stuck (a bad document, an offline printer, or a spooler problem) and blocks the ones behind it.":
+        "एक प्रिंट जॉब अटका है (खराब दस्तावेज़, ऑफ़लाइन प्रिंटर, या spooler की समस्या) और उसके पीछे वाले सब रुके हैं।",
+    "Open the printer's print queue (Settings -> Printers & scanners -> the printer -> Open print queue).":
+        "प्रिंटर की प्रिंट कतार खोलें (Settings -> Printers & scanners -> प्रिंटर -> Open print queue)।",
+    "Cancel the stuck job(s) (Printer menu -> Cancel All Documents).": "अटके जॉब रद्द करें (Printer मेन्यू -> Cancel All Documents)।",
+    "If it jams again, restart the Print Spooler service.": "फिर अटके तो Print Spooler सर्विस रीस्टार्ट करें।",
+    "The daily test print keeps failing": "रोज़ का टेस्ट प्रिंट बार-बार फ़ेल हो रहा है",
+    "With the driver, spooler and printer status all normal, the repeated failure points to a printer hardware or mechanism fault.":
+        "ड्राइवर, spooler और प्रिंटर स्टेटस सब ठीक होने पर भी बार-बार फ़ेल होना प्रिंटर के हार्डवेयर या मशीनरी की खराबी की ओर इशारा करता है।",
+    "Windows reports no driver error, the Print Spooler is running, and the printer reports no error state":
+        "Windows में ड्राइवर एरर नहीं है, Print Spooler चल रहा है, और प्रिंटर कोई एरर नहीं बता रहा",
+    "Check paper type and path, and that the printer's own self-test page prints (hold the feed button while switching on - see the manual).":
+        "कागज़ का प्रकार और रास्ता जाँचें, और देखें कि प्रिंटर का अपना सेल्फ़-टेस्ट पेज छपता है (चालू करते समय feed बटन दबाए रखें - मैनुअल देखें)।",
+    "Try another USB/serial cable and port.": "दूसरी USB/serial केबल और पोर्ट आज़माएँ।",
+    "If the self-test page also fails, contact the vendor for inspection or repair; replacement is justified once the self-test fails.":
+        "सेल्फ़-टेस्ट पेज भी न छपे, तो जाँच या मरम्मत के लिए वेंडर से संपर्क करें; सेल्फ़-टेस्ट फ़ेल होने पर ही बदलना सही है।",
+    "The daily test print did not succeed": "रोज़ का टेस्ट प्रिंट सफल नहीं हुआ",
+    "Not yet known - Windows reports no other problem, so more evidence is needed. One failure is not enough to blame the hardware.":
+        "अभी पता नहीं - Windows कोई और समस्या नहीं बता रहा, इसलिए और सबूत चाहिए। एक बार फ़ेल होने से हार्डवेयर को दोष नहीं दिया जा सकता।",
+    "Check paper is loaded and the printer is switched on, then wait for the next check.":
+        "देखें कि कागज़ लगा है और प्रिंटर चालू है, फिर अगली जाँच का इंतज़ार करें।",
+    "If it fails again on later days, the agent will gather the evidence and tell you whether it looks like a printer fault.":
+        "आगे के दिनों में फिर फ़ेल हो, तो एजेंट सबूत जुटाकर बताएगा कि यह प्रिंटर की खराबी लगती है या नहीं।",
+
+    # --- not connected ---
+    "It has not been connected to this PC while the agent has been watching.": "एजेंट की निगरानी के दौरान यह इस PC से कभी नहीं जुड़ा।",
+    "It is unplugged, switched off, or not getting power/connection (cable, port or - if it keeps happening - the device).":
+        "यह निकला हुआ है, बंद है, या इसे बिजली/कनेक्शन नहीं मिल रहा (केबल, पोर्ट या - बार-बार हो तो - डिवाइस)।",
+    "The agent has never detected it on this PC": "एजेंट ने इसे इस PC पर कभी नहीं देखा",
+    "Check the device is switched on and its cable is firmly connected at both ends.":
+        "देखें कि डिवाइस चालू है और उसकी केबल दोनों तरफ़ ठीक से लगी है।",
+    "If it disappears again and again, the agent will flag a suspected cable/port/hardware fault with evidence.":
+        "बार-बार गायब हो, तो एजेंट सबूत के साथ केबल/पोर्ट/हार्डवेयर की खराबी का शक बताएगा।",
+}
+
+# ------------------------------------------------------------------------------------------- variable sentences
+# (English regex, Hindi template). Each captured part is translated again (a device name becomes Hindi, a program
+# name or number stays as it is). First match wins, so the more specific patterns come first.
+_RAW = [
+    # time phrases (agent _ago and the dashboard's relative_time)
+    (r"just now", "अभी"),
+    (r"(\d+) min ago", "{} मिनट पहले"),
+    (r"(\d+) (?:h|hr) ago", "{} घंटे पहले"),
+    (r"(\d+) days? ago", "{} दिन पहले"),
+    # composed summaries
+    (r"(.+) \(several services are down at this CSP\)", "{} (इस CSP पर कई सेवाएँ बंद हैं)"),
+    # server/software.py
+    (r"The (.+) \((.+)\) is not installed", "{} ({}) इंस्टॉल नहीं है"),
+    (r"This PC has the matching device but (.+) is not installed, so the device cannot work properly\.",
+     "इस PC में उससे जुड़ा डिवाइस है, पर {} इंस्टॉल नहीं है, इसलिए डिवाइस ठीक से काम नहीं कर सकता।"),
+    (r"Windows has no record of (.+) on this PC \(not in the installed programs, services or driver files\)\.",
+     "इस PC पर Windows में {} का कोई रिकॉर्ड नहीं है (न इंस्टॉल प्रोग्रामों में, न सर्विस में, न ड्राइवर फ़ाइलों में)।"),
+    (r"(.+) was not found on this PC", "इस PC पर {} नहीं मिला"),
+    (r"Required: (.+) or newer", "ज़रूरी वर्ज़न: {} या उससे नया"),
+    (r"Install (.+) from (.+) \(not from copies of unknown origin\)\.",
+     "{} को {} से ही इंस्टॉल करें (किसी अनजान जगह की कॉपी से नहीं)।"),
+    (r"If (.+) is already installed and working, tell the support team: this check may have missed it\.",
+     "अगर {} पहले से इंस्टॉल है और चल रहा है, तो सपोर्ट टीम को बताएँ: हो सकता है यह जाँच उसे पकड़ न पाई हो।"),
+    (r"The (.+) \((.+)\) is out of date \(installed (.+), required (.+)\)",
+     "{} ({}) पुराना है (इंस्टॉल: {}, ज़रूरी: {})"),
+    (r"(.+) is older than the version required for this CSP\.", "{} इस CSP के लिए ज़रूरी वर्ज़न से पुराना है।"),
+    (r"Installed version: (.+)", "इंस्टॉल वर्ज़न: {}"),
+    (r"Required version: (.+) or newer", "ज़रूरी वर्ज़न: {} या उससे नया"),
+    (r"Version read from: (.+)", "वर्ज़न यहाँ से पढ़ा गया: {}"),
+    (r"Install the latest (.+) from (.+) \(install over the old one\)\.",
+     "{} का नया वर्ज़न {} से इंस्टॉल करें (पुराने के ऊपर ही)।"),
+    # services
+    (r"Windows service '(.+)': state (\S+), start mode (\S+)", "Windows सर्विस '{}': स्थिति {}, शुरू होने का तरीका {}"),
+    (r"The service's last exit code was (.+)", "सर्विस का आखिरी exit code {} था"),
+    (r"(\d+) Windows service error event\(s\) for it in the last 24 h \(latest: (.+)\)",
+     "पिछले 24 घंटों में इसके {} Windows सर्विस एरर दर्ज हुए (आखिरी: {})"),
+    (r"Do NOT reconnect the (.+): Windows detects it; the software that drives it is stopped\.",
+     "{} को दोबारा न लगाएँ: Windows उसे देख रहा है; उसे चलाने वाला सॉफ्टवेयर बंद है।"),
+    (r"Start the service '(.+)': press Win\+R, type services\.msc, find '(.+)', right-click -> Start \(Administrator rights may be needed\)\.",
+     "सर्विस '{}' चालू करें: Win+R दबाएँ, services.msc टाइप करें, '{}' ढूँढें, राइट-क्लिक -> Start (Administrator अधिकार चाहिए हो सकते हैं)।"),
+    (r"The agent already tried to start '(.+)' \((.+)\) and it did not start: (.+)\.",
+     "एजेंट '{}' को चालू करने की कोशिश कर चुका है ({}) पर वह चालू नहीं हुई: {}।"),
+    (r"If it keeps failing, repair or reinstall the vendor-approved (.+) software, then restart the PC\.",
+     "बार-बार फ़ेल हो, तो वेंडर का मंज़ूर {} सॉफ्टवेयर रिपेयर करें या दोबारा इंस्टॉल करें, फिर PC रीस्टार्ट करें।"),
+    (r"'(.+)' is stopped", "'{}' बंद है"),
+    (r"The (.+) is detected by Windows but its software service '(.+)' is not running\.",
+     "Windows {} को देख रहा है, पर उसकी सॉफ्टवेयर सर्विस '{}' नहीं चल रही।"),
+    (r"'(.+)' keeps crashing", "'{}' बार-बार क्रैश हो रहा है"),
+    (r"The service '(.+)' terminated unexpectedly (\d+) times in 24 hours\.", "सर्विस '{}' 24 घंटे में {} बार अचानक बंद हुई।"),
+    (r"Repair or update the vendor-approved (.+) software \(do not use copies from unknown sources\)\.",
+     "वेंडर का मंज़ूर {} सॉफ्टवेयर रिपेयर या अपडेट करें (अनजान जगह की कॉपी इस्तेमाल न करें)।"),
+    # Device Manager
+    (r"Windows Device Manager reports error code (\d+) for '(.+?)': (.+)", "Windows Device Manager '{1}' के लिए एरर कोड {0} बता रहा है: {2}"),
+    (r"Windows Device Manager reports error code (\d+) for '(.+)'", "Windows Device Manager '{1}' के लिए एरर कोड {0} बता रहा है"),
+    (r"Driver: (.+) version (.+?)( dated .+?)?( \(digitally signed\)| \(NOT signed\))?",
+     "ड्राइवर: {} वर्ज़न {}{}{}"),
+    (r"dated (.+)", ", तारीख {}"),
+    (r"\(digitally signed\)", " (डिजिटल सिग्नेचर है)"),
+    (r"\(NOT signed\)", " (डिजिटल सिग्नेचर नहीं है)"),
+    (r"Windows lists '(.+)' but it is not connected", "Windows में '{}' दिखता है पर वह जुड़ा नहीं है"),
+    (r"Open Device Manager \(right-click Start -> Device Manager\) and find '(.+)'\.",
+     "Device Manager खोलें (Start पर राइट-क्लिक -> Device Manager) और '{}' ढूँढें।"),
+    (r"Install the vendor-approved driver for the (.+) - use the package supplied by the vendor or Eko support; do not download drivers from unknown sites\.",
+     "{} का वेंडर-मंज़ूर ड्राइवर इंस्टॉल करें - वेंडर या Eko सपोर्ट से मिला पैकेज ही इस्तेमाल करें; अनजान साइटों से ड्राइवर डाउनलोड न करें।"),
+    (r"Windows reports error code (\d+) for '(.+)'", "Windows '{1}' के लिए एरर कोड {0} बता रहा है"),
+    (r"Windows has the (.+?) listed with a problem: (.+)", "Windows में {} समस्या के साथ दिख रहा है: {}"),
+    (r"error code (\d+)", "एरर कोड {}"),
+    (r"The driver for '(.+)' is not digitally signed\.", "'{}' के ड्राइवर पर डिजिटल सिग्नेचर नहीं है।"),
+    (r"Windows lists the (.+) as connected \(status (.+), no error code\)", "Windows में {} जुड़ा हुआ दिख रहा है (स्टेटस {}, कोई एरर कोड नहीं)"),
+    # repeated disconnects
+    (r"The (.+) keeps disconnecting", "{} बार-बार निकल (डिस्कनेक्ट हो) रहा है"),
+    (r"The device disappeared and reappeared (\d+) times in the last (\d+) hours\.", "पिछले {1} घंटों में डिवाइस {0} बार गायब होकर फिर दिखा।"),
+    (r"The agent saw the device disconnect (\d+) times in (\d+) hours \(its own observations every 5 minutes\)",
+     "एजेंट ने {1} घंटों में डिवाइस को {0} बार निकलते देखा (हर 5 मिनट की अपनी जाँच से)"),
+    # fingerprint
+    (r"Windows service '(.+)' is running", "Windows सर्विस '{}' चल रही है"),
+    (r"The (.+) is connected, but no RD service answers and no matching Windows service exists\.",
+     "{} जुड़ा है, पर कोई RD सर्विस जवाब नहीं दे रही और उससे मिलती कोई Windows सर्विस नहीं है।"),
+    # micro-ATM application
+    (r"The micro-ATM application '(.+)' is not running", "माइक्रो-ATM प्रोग्राम '{}' नहीं चल रहा"),
+    (r"Process '(.+)' is not running \(checked just now\)", "प्रोसेस '{}' नहीं चल रहा (अभी जाँचा)"),
+    (r"Start the micro-ATM application \('(.+)'\) from its icon\.", "माइक्रो-ATM प्रोग्राम ('{}') उसके आइकॉन से चालू करें।"),
+    # micro-ATM vendor software (crashes)
+    (r"Whether (.+) is open, and whether Windows recorded it crashing or hanging in the last (\d+) days \(read-only\)",
+     "{} खुला है या नहीं, और क्या पिछले {} दिनों में Windows ने उसका क्रैश या अटकना दर्ज किया (सिर्फ़ पढ़ा गया)"),
+    (r"Windows recorded (\d+) crash\(es\) and (\d+) hang\(s\) of (.+) in the last (\d+) days",
+     "पिछले {3} दिनों में Windows ने {2} के {0} क्रैश और {1} बार अटकना दर्ज किया"),
+    (r"The most recent was (.+)", "सबसे हाल का: {}"),
+    (r"(.+) is open right now", "{} अभी खुला है"),
+    (r"(.+) is not open right now \(normal if it is not being used\)\.", "{} अभी खुला नहीं है (इस्तेमाल न हो रहा हो तो यह सामान्य है)।"),
+    (r"(.+) is not open right now", "{} अभी खुला नहीं है"),
+    (r"The micro-ATM software \((.+)\) keeps crashing", "माइक्रो-ATM सॉफ्टवेयर ({}) बार-बार क्रैश हो रहा है"),
+    (r"(.+) stopped unexpectedly (\d+) times in (\d+) days, so micro-ATM transactions may fail\.",
+     "{0} {2} दिनों में {1} बार अचानक बंद हुआ, इसलिए माइक्रो-ATM के लेन-देन फ़ेल हो सकते हैं।"),
+    (r"If it still crashes, repair or reinstall (.+) from the official SBI / Ingenico package only \(not copies from unknown sources\)\.",
+     "फिर भी क्रैश हो, तो {} को सिर्फ़ SBI / Ingenico के आधिकारिक पैकेज से रिपेयर करें या दोबारा इंस्टॉल करें (अनजान जगह की कॉपी से नहीं)।"),
+    (r"The micro-ATM software \((.+)\) crashed recently", "माइक्रो-ATM सॉफ्टवेयर ({}) हाल ही में क्रैश हुआ"),
+    (r"(.+) stopped unexpectedly in the last 24 hours\.", "{} पिछले 24 घंटों में अचानक बंद हुआ।"),
+    (r"Open (.+) again from its desktop shortcut and wait for it to finish starting before the next transaction\.",
+     "{} को डेस्कटॉप शॉर्टकट से फिर खोलें और अगले लेन-देन से पहले उसके पूरी तरह चालू होने का इंतज़ार करें।"),
+    (r"(.+) crashed or hung (\d+) time\(s\) in the last (\d+) days \(last (.+)\); none in the last 24 hours\.",
+     "{0} पिछले {2} दिनों में {1} बार क्रैश हुआ या अटका (आखिरी: {3}); पिछले 24 घंटों में एक भी नहीं।"),
+    (r"Which (.+) software is installed and its version \(read-only\)", "{} का कौन सा सॉफ्टवेयर इंस्टॉल है और उसका वर्ज़न (सिर्फ़ पढ़ा गया)"),
+    # printer
+    (r"The printer ((?:paper|ribbon|the ).+)", "{}"),
+    (r"Windows reads the printer's own error state: (.+)\.", "Windows प्रिंटर का अपना एरर पढ़ रहा है: {}।"),
+    (r"Printer '(.+)' reports DetectedErrorState (\d+) \((.+)\)", "प्रिंटर '{}' DetectedErrorState {} बता रहा है ({})"),
+    (r"Printer '(.+)' has WorkOffline = true", "प्रिंटर '{}' पर WorkOffline = true है"),
+    (r"(\d+) print job\(s\) are stuck in the queue", "{} प्रिंट जॉब कतार में अटके हैं"),
+    (r"(\d+) job\(s\) for '(.+)' were submitted more than 30 minutes ago and are still queued",
+     "'{1}' के {0} जॉब 30 मिनट से ज़्यादा पहले भेजे गए थे और अभी भी कतार में हैं"),
+    (r"The test page was rejected on (\d+) checks over (\d+) days while the printer, driver and spooler all report normally\.",
+     "{1} दिनों में {0} जाँचों पर टेस्ट पेज नहीं छपा, जबकि प्रिंटर, ड्राइवर और spooler सब सामान्य हैं।"),
+    (r"Test page failed (\d+) times on (\d+) different days: (.*)", "टेस्ट पेज {1} अलग-अलग दिनों में {0} बार फ़ेल हुआ: {2}"),
+    (r"The test page was not accepted: (.+)", "टेस्ट पेज स्वीकार नहीं हुआ: {}"),
+    (r"Test page result: (.*)", "टेस्ट पेज का नतीजा: {}"),
+    # not connected
+    (r"The (.+) is not detected right now", "{} अभी नहीं दिख रहा"),
+    (r"It was last detected (.+)", "यह आखिरी बार {} दिखा था"),
+    (r"The (.+) is not detected", "{} नहीं दिख रहा"),
+    (r"Windows does not list the (.+) as connected\.", "Windows में {} जुड़ा हुआ नहीं दिख रहा।"),
+    (r"If this CSP has a (.+), connect it\. If it does not use one, no action is needed \(clear the selection on the agent page\)\.",
+     "अगर इस CSP के पास {} है, तो उसे लगाएँ। अगर इस्तेमाल नहीं होता, तो कुछ करने की ज़रूरत नहीं (एजेंट पेज पर चुनाव हटा दें)।"),
+    # page phrases with a value
+    (r"Diagnostic history \((\d+) earlier issues?\)", "पिछली जाँचों का इतिहास ({} पुरानी समस्याएँ)"),
+]
+_PATTERNS = [(re.compile(rx, re.S), tpl) for rx, tpl in _RAW]
+
+
+# ----------------------------------------------------------------------------------------- accounts (view-only users)
+EXACT.update({
+    "Change my password": "मेरा पासवर्ड बदलें", "view only": "सिर्फ़ देखने के लिए",
+    "This account is view-only": "यह अकाउंट सिर्फ़ देखने के लिए है",
+    "You can see the fleet, each CSP and its device problems. Changes are made by the administrator.":
+        "आप फ्लीट, हर CSP और उसके डिवाइस की समस्याएँ देख सकते हैं। बदलाव एडमिन करते हैं।",
+    "Back to Fleet": "फ्लीट पर वापस जाएँ",
+    "Please choose your own password before you continue.": "आगे बढ़ने से पहले कृपया अपना पासवर्ड चुनें।",
+    "Current password": "मौजूदा पासवर्ड", "the temporary one you were given": "जो अस्थायी पासवर्ड आपको दिया गया था",
+    "New password": "नया पासवर्ड", "New password again": "नया पासवर्ड दोबारा",
+    "At least 8 characters, with letters and numbers.": "कम से कम 8 अक्षर, अक्षर और अंक दोनों के साथ।",
+    "Save new password": "नया पासवर्ड सेव करें", "Cancel": "रद्द करें",
+    "Your password was changed.": "आपका पासवर्ड बदल गया है।",
+    "The current password is not correct.": "मौजूदा पासवर्ड सही नहीं है।",
+    "The two new passwords do not match.": "दोनों नए पासवर्ड एक जैसे नहीं हैं।",
+    "The new password must be different from the current one.": "नया पासवर्ड मौजूदा पासवर्ड से अलग होना चाहिए।",
+    "The new password must be at least 8 characters.": "नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए।",
+    "Use both letters and numbers in the new password.": "नए पासवर्ड में अक्षर और अंक दोनों रखें।",
+    "That password is too easy to guess. Please choose another.": "यह पासवर्ड आसानी से अंदाज़ा लगाने लायक है। कृपया कोई और चुनें।",
+})

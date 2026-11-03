@@ -12,7 +12,7 @@ import software
 import updates
 from db import get_connection
 from device_state import derive_csp_state
-from routes import login_required, ui_bp
+from routes import login_required, read_access_required, ui_bp, view_only_page
 
 log = logging.getLogger("csp_monitor.routes_updates")
 
@@ -227,10 +227,12 @@ def enrollments():
 
 # ------------------------------------------------------------------------------------------------ Software
 @ui_bp.route("/software", methods=["GET", "POST"])
-@login_required
+@read_access_required
 def software_page():
     admin = _admin()
     if request.method == "POST":
+        if not session.get("admin_in"):
+            return view_only_page()
         f = request.form
         with get_connection() as conn:
             try:

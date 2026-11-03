@@ -34,6 +34,17 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
+def _migrate_admin_users(conn):
+    """Accounts for relationship managers / data collectors (read-only). Existing rows keep working: they become role 'admin'
+    with no forced password change, so the administrator's login and password are left exactly as they are."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(admin_users)").fetchall()}
+    for name, ddl in (("role", "TEXT NOT NULL DEFAULT 'admin'"), ("full_name", "TEXT"), ("title", "TEXT"),
+                      ("must_change_password", "INTEGER NOT NULL DEFAULT 0"), ("disabled", "INTEGER NOT NULL DEFAULT 0"),
+                      ("last_login_at", "TEXT"), ("password_changed_at", "TEXT")):
+        if name not in existing:
+            conn.execute(f"ALTER TABLE admin_users ADD COLUMN {name} {ddl}")
+
+
 def _migrate_api_keys_table(conn):
     """One-time migration: the original schema stored api_keys.api_key in
     PLAINTEXT. This rebuilds the table with api_key_hash/api_key_suffix
@@ -123,6 +134,7 @@ def setup():
                 "INSERT INTO admin_users (login_id, password, created_at) VALUES (?,?,?)",
                 ("admin", hash_password("admin123"), _now()))
         _migrate_csps_columns(conn)
+        _migrate_admin_users(conn)
         _migrate_api_keys_table(conn)
         import software
         software.seed_defaults(conn)

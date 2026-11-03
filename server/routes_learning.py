@@ -4,11 +4,11 @@ from flask import flash, redirect, render_template, request, session, url_for
 
 import learning
 from db import get_connection
-from routes import login_required, ui_bp
+from routes import login_required, read_access_required, ui_bp
 
 
 @ui_bp.route("/diagnosis-outcomes")
-@login_required
+@read_access_required
 def diagnosis_learning():
     try:
         days = max(7, min(int(request.args.get("days", 90)), 365))

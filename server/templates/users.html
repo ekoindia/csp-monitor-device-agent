@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Users - CSP Device Monitor{% endblock %}
+{% block body %}
+<h1>Users</h1>
+<p class="note">Relationship managers (RM) and data collectors (DC) get <strong>view-only</strong> accounts: they can see the fleet, each CSP, software status and diagnosis outcomes, and nothing else. They cannot see API keys, approve PCs, send updates or emails, or open this page. Administrator accounts are not managed here.</p>
+
+{% if result %}
+<div class="panel">
+  <h2 style="font-size:1.05rem">Temporary passwords - copy them now</h2>
+  <p class="note"><strong>These are shown only this once</strong> and are not stored anywhere readable. Give each person their own login and password. They must choose a new password the first time they sign in. Do not send them all together in one message.</p>
+  {% if result.reset %}<table><thead><tr><th>Login</th><th>Temporary password</th></tr></thead><tbody><tr><td><code>{{ result.reset.login }}</code></td><td><code>{{ result.reset.password }}</code></td></tr></tbody></table>{% endif %}
+  {% if result.created %}<table><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>Temporary password</th></tr></thead><tbody>
+    {% for c in result.created %}<tr><td>{{ c.name }}</td><td>{{ c.title or '-' }}</td><td><code>{{ c.login }}</code></td><td><code>{{ c.password }}</code></td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  {% if result.skipped %}<p class="note"><strong>Not created:</strong></p><ul class="note">{% for s in result.skipped %}<li>Line {{ s.line }} ({{ s.text }}): {{ s.reason }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2 style="font-size:1.05rem">Add people</h2>
+  <form method="post" action="{{ url_for('ui.users_add') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="people">One person per line: <code>login, Full name, RM</code> (or DC). Up to {{ max_bulk }} lines.</label>
+    <textarea id="people" name="people" rows="8" style="width:100%" placeholder="rm.sharma, Anita Sharma, RM&#10;dc.kumar, Rahul Kumar, DC"></textarea>
+    <p class="note">Logins use lower-case letters, numbers, dot, dash or underscore (3-32 characters).</p>
+    <div><button class="btn btn-primary" type="submit">Create view-only accounts</button></div>
+  </form>
+</div>
+
+<div class="panel">
+  <h2 style="font-size:1.05rem">Accounts ({{ people|length }})</h2>
+  <table>
+    <thead><tr><th>Login</th><th>Name</th><th>Role</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td><code>{{ p.login_id }}</code></td><td>{{ p.full_name or '-' }}</td><td>{{ p.title or '-' }}</td>
+        <td>{% if p.role == 'admin' %}<span class="badge badge-green"><span class="dot"></span>Administrator</span>{% else %}<span class="badge badge-gray"><span class="dot"></span>View only</span>{% endif %}</td>
+        <td>{% if p.disabled %}<span class="badge badge-red"><span class="dot"></span>Switched off</span>{% elif p.must_change_password %}<span class="badge badge-amber"><span class="dot"></span>Has not set a password yet</span>{% else %}<span class="badge badge-green"><span class="dot"></span>Active</span>{% endif %}</td>
+        <td class="note">{% if p.last_login_at %}{{ p.last_login_at | relative_time }}{% else %}never{% endif %}</td>
+        <td>{% if p.role == 'viewer' %}
+          <form method="post" action="{{ url_for('ui.users_action') }}" style="display:inline" data-confirm="Give {{ p.login_id }} a new temporary password? Their old password stops working.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="login_id" value="{{ p.login_id }}">
+            <button class="btn btn-outline btn-sm" name="action" value="reset" data-confirm="Give {{ p.login_id }} a new temporary password? Their old password stops working.">New password</button>
+            {% if p.disabled %}<button class="btn btn-outline btn-sm" name="action" value="enable">Switch on</button>
+            {% else %}<button class="btn btn-outline btn-sm" name="action" value="disable" data-confirm="Switch off {{ p.login_id }}? They are signed out immediately.">Switch off</button>{% endif %}
+            <button class="btn btn-outline btn-sm" name="action" value="delete" data-confirm="Remove {{ p.login_id }} permanently?">Remove</button>
+          </form>{% else %}<span class="note">managed by its owner</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

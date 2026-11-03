@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Fleet - CSP Device Monitor{% endblock %}
-{% block crumb %}Fleet Overview{% endblock %}
+{% block crumb %}{{ 'Fleet Overview' | tr }}{% endblock %}
 {% block body %}
 {% macro diag_badge(c, dev) %}
   {% set dg = c[dev ~ '_diag'] %}
-  <span class="badge badge-{{ dg.colour }}" title="{{ dg.summary }}"><span class="dot"></span>{{ dg.label }}</span>{% if dg.severity != 'none' and dg.health_state not in ('NOT_SET_UP', 'UNVERIFIED') %}<span class="sev sev-{{ dg.severity }}">{{ dg.severity }}</span>{% endif %}
-  {% if dg.health_state == 'HEALTHY' and dg.recovery_verified %}<div class="sub">Recovery verified</div>
-  {% elif dg.health_state not in ('HEALTHY', 'NOT_SET_UP') and dg.summary %}<div class="sub">{{ dg.summary }}</div>{% endif %}
+  <span class="badge badge-{{ dg.colour }}" title="{{ dg.summary | tr }}"><span class="dot"></span>{{ dg.label | tr }}</span>{% if dg.severity != 'none' and dg.health_state not in ('NOT_SET_UP', 'UNVERIFIED') %}<span class="sev sev-{{ dg.severity }}">{{ dg.severity | tr }}</span>{% endif %}
+  {% if dg.health_state == 'HEALTHY' and dg.recovery_verified %}<div class="sub">{{ 'Recovery verified' | tr }}</div>
+  {% elif dg.health_state not in ('HEALTHY', 'NOT_SET_UP') and dg.summary %}<div class="sub">{{ dg.summary | tr }}</div>{% endif %}
 {% endmacro %}
 {% macro device_cell(c, dev) %}
   {% set configured = c[dev ~ '_configured'] %}
   {% set ok = c[dev ~ '_ok'] %}
   {% if c[dev ~ '_diag'] and not c.devices_unknown %}{{ diag_badge(c, dev) }}
-  {% elif not c.new_devices_reported %}<span class="note" title="This CSP's agent is an older version that doesn't report this device yet - update the agent">&ndash;</span>
-  {% elif c.devices_unknown and configured %}<span class="badge badge-gray" title="CSP is offline - last reported: {{ 'OK' if ok else 'Problem' }}"><span class="dot"></span>Disconnected</span><div class="sub">CSP offline</div>
-  {% elif not configured %}<span class="badge badge-gray"><span class="dot"></span>Not set up</span>
-  {% elif c[dev ~ '_state'] == 'UNVERIFIED' %}<span class="badge badge-amber" title="Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page."><span class="dot"></span>Unverified</span>
-  {% elif ok %}<span class="badge badge-green"><span class="dot"></span>OK</span>
-  {% else %}<span class="badge badge-red"><span class="dot"></span>Problem</span>{% endif %}
+  {% elif not c.new_devices_reported %}<span class="note" title="{{ "This CSP's agent is an older version that doesn't report this device yet - update the agent" | tr }}">&ndash;</span>
+  {% elif c.devices_unknown and configured %}<span class="badge badge-gray" title="{{ 'CSP is offline - last reported:' | tr }} {{ ('OK' if ok else 'Problem') | tr }}"><span class="dot"></span>{{ 'Disconnected' | tr }}</span><div class="sub">{{ 'CSP offline' | tr }}</div>
+  {% elif not configured %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Not set up' | tr }}</span>
+  {% elif c[dev ~ '_state'] == 'UNVERIFIED' %}<span class="badge badge-amber" title="{{ 'Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page.' | tr }}"><span class="dot"></span>{{ 'Unverified' | tr }}</span>
+  {% elif ok %}<span class="badge badge-green"><span class="dot"></span>{{ 'OK' | tr }}</span>
+  {% else %}<span class="badge badge-red"><span class="dot"></span>{{ 'Problem' | tr }}</span>{% endif %}
 {% endmacro %}
 {% macro ico(name, size=18) -%}
 <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -45,50 +45,50 @@
 
 <div class="page-head">
   <div>
-    <h1>Fleet Overview</h1>
-    <p class="sub">Monitor CSP devices, connectivity, and operational issues from one place.</p>
+    <h1>{{ 'Fleet Overview' | tr }}</h1>
+    <p class="sub">{{ 'Monitor CSP devices, connectivity, and operational issues from one place.' | tr }}</p>
   </div>
   <div class="page-actions">
-    <span class="meta-line" title="{{ updated_at | ist }}">{% if refresh != '0' %}<span class="live-dot" aria-hidden="true"></span>{% endif %}Updated {{ updated_at | relative_time }}</span>
+    <span class="meta-line" title="{{ updated_at | ist }}">{% if refresh != '0' %}<span class="live-dot" aria-hidden="true"></span>{% endif %}{% if ui_lang() == 'hi' %}अपडेट: {{ updated_at | relative_time | tr }}{% else %}Updated {{ updated_at | relative_time }}{% endif %}</span>
     <div class="segmented" role="group" aria-label="Auto-refresh">
-      <a href="{{ qs(refresh=None) }}" class="{{ 'active' if refresh == '0' }}" {% if refresh == '0' %}aria-current="true"{% endif %}>Off</a>
+      <a href="{{ qs(refresh=None) }}" class="{{ 'active' if refresh == '0' }}" {% if refresh == '0' %}aria-current="true"{% endif %}>{{ 'Off' | tr }}</a>
       <a href="{{ qs(refresh='30') }}" class="{{ 'active' if refresh == '30' }}" {% if refresh == '30' %}aria-current="true"{% endif %}>30s</a>
       <a href="{{ qs(refresh='60') }}" class="{{ 'active' if refresh == '60' }}" {% if refresh == '60' %}aria-current="true"{% endif %}>60s</a>
     </div>
-    <button type="button" class="btn btn-outline" data-refresh>{{ ico('refresh', 15) }}Refresh</button>
+    <button type="button" class="btn btn-outline" data-refresh>{{ ico('refresh', 15) }}{{ 'Refresh' | tr }}</button>
   </div>
 </div>
 
 <div class="section-head" style="margin-top:0">
-  <h2>Connectivity</h2>
-  <span class="hint">Online = reported in the last {{ window }} min &middot; Stale = within the hour &middot; Offline = longer, or never</span>
+  <h2>{{ 'Connectivity' | tr }}</h2>
+  <span class="hint">{% if ui_lang() == 'hi' %}ऑनलाइन = पिछले {{ window }} मिनट में रिपोर्ट किया &middot; देर से = एक घंटे के अंदर &middot; ऑफ़लाइन = उससे ज़्यादा, या कभी नहीं{% else %}Online = reported in the last {{ window }} min &middot; Stale = within the hour &middot; Offline = longer, or never{% endif %}</span>
 </div>
 <div class="kpi-grid">
   <a class="kpi-card tone-brand" href="{{ url_for('ui.fleet') }}">
-    <div class="kpi-top"><div class="kpi-icon brand">{{ ico('total') }}</div>{% if never_reported %}<span class="kpi-pct" title="Registered but never reported">{{ never_reported }} never reported</span>{% endif %}</div>
+    <div class="kpi-top"><div class="kpi-icon brand">{{ ico('total') }}</div>{% if never_reported %}<span class="kpi-pct" title="{{ 'Registered but never reported' | tr }}">{{ never_reported }} {{ 'never reported' | tr }}</span>{% endif %}</div>
     <div class="kpi-value">{{ total }}</div>
-    <div class="kpi-label">Total CSPs</div>
+    <div class="kpi-label">{{ 'Total CSPs' | tr }}</div>
   </a>
   <a class="kpi-card tone-ok" href="{{ qs(status='ONLINE', page=1) }}">
     <div class="kpi-top"><div class="kpi-icon ok">{{ ico('online') }}</div><span class="kpi-pct">{{ pct(online) }}</span></div>
     <div class="kpi-value">{{ online }}</div>
-    <div class="kpi-label">Online</div>
+    <div class="kpi-label">{{ 'Online' | tr }}</div>
   </a>
   <a class="kpi-card tone-amber" href="{{ qs(status='STALE', page=1) }}">
     <div class="kpi-top"><div class="kpi-icon amber">{{ ico('stale') }}</div><span class="kpi-pct">{{ pct(stale) }}</span></div>
     <div class="kpi-value">{{ stale }}</div>
-    <div class="kpi-label">Stale</div>
+    <div class="kpi-label">{{ 'Stale' | tr }}</div>
   </a>
   <a class="kpi-card tone-bad" href="{{ qs(status='OFFLINE', page=1) }}">
     <div class="kpi-top"><div class="kpi-icon bad">{{ ico('offline') }}</div><span class="kpi-pct">{{ pct(offline) }}</span></div>
     <div class="kpi-value">{{ offline }}</div>
-    <div class="kpi-label">Offline</div>
+    <div class="kpi-label">{{ 'Offline' | tr }}</div>
   </a>
 </div>
 
 <div class="section-head">
-  <h2>Device Health &amp; Operational Issues</h2>
-  <span class="hint">Live problems on CSPs that are not offline</span>
+  <h2>{{ 'Device Health & Operational Issues' | tr }}</h2>
+  <span class="hint">{{ 'Live problems on CSPs that are not offline' | tr }}</span>
 </div>
 {% set dev_cards = [
   ('printer', 'Printer problems', printer_problems, 'bad'),
@@ -100,45 +100,52 @@
 ] %}
 <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
   {% for key, label, n, tone in dev_cards %}
-  <a class="kpi-card {{ ('tone-' ~ tone) if n else 'tone-zero' }}" href="{{ qs(problems_only='1', status=None, page=1) }}" title="Show CSPs with open problems">
-    <div class="kpi-top"><div class="kpi-icon {{ tone if n else 'quiet' }}">{{ ico(key) }}</div>{% if not n %}<span class="kpi-pct">clear</span>{% endif %}</div>
+  <a class="kpi-card {{ ('tone-' ~ tone) if n else 'tone-zero' }}" href="{{ qs(problems_only='1', status=None, page=1) }}" title="{{ 'Show CSPs with open problems' | tr }}">
+    <div class="kpi-top"><div class="kpi-icon {{ tone if n else 'quiet' }}">{{ ico(key) }}</div>{% if not n %}<span class="kpi-pct">{{ 'clear' | tr }}</span>{% endif %}</div>
     <div class="kpi-value">{{ n }}</div>
-    <div class="kpi-label">{{ label }}</div>
+    <div class="kpi-label">{{ label | tr }}</div>
   </a>
   {% endfor %}
 </div>
 
 <div class="grid-2" style="margin-top:16px">
   <section class="card" aria-labelledby="dist-h">
-    <h2 id="dist-h">Connectivity distribution</h2>
+    <h2 id="dist-h">{{ 'Connectivity distribution' | tr }}</h2>
     {% if total %}
     <div class="dist-bar" role="img" aria-label="{{ online }} online, {{ stale }} stale, {{ offline }} offline, {{ never_reported }} never reported, out of {{ total }}">
-      {% if online %}<span class="s-ok" style="width:{{ online * 100 / total }}%" title="Online: {{ online }}"></span>{% endif %}
-      {% if stale %}<span class="s-amber" style="width:{{ stale * 100 / total }}%" title="Stale: {{ stale }}"></span>{% endif %}
-      {% if offline %}<span class="s-bad" style="width:{{ offline * 100 / total }}%" title="Offline: {{ offline }}"></span>{% endif %}
-      {% if never_reported %}<span class="s-gray" style="width:{{ never_reported * 100 / total }}%" title="Never reported: {{ never_reported }}"></span>{% endif %}
+      {% if online %}<span class="s-ok" style="width:{{ online * 100 / total }}%" title="{{ 'Online' | tr }}: {{ online }}"></span>{% endif %}
+      {% if stale %}<span class="s-amber" style="width:{{ stale * 100 / total }}%" title="{{ 'Stale' | tr }}: {{ stale }}"></span>{% endif %}
+      {% if offline %}<span class="s-bad" style="width:{{ offline * 100 / total }}%" title="{{ 'Offline' | tr }}: {{ offline }}"></span>{% endif %}
+      {% if never_reported %}<span class="s-gray" style="width:{{ never_reported * 100 / total }}%" title="{{ 'Never reported' | tr }}: {{ never_reported }}"></span>{% endif %}
     </div>
     <div class="dist-legend">
-      <a href="{{ qs(status='ONLINE', page=1) }}"><span class="dot ok"></span>Online <b>{{ online }}</b></a>
-      <a href="{{ qs(status='STALE', page=1) }}"><span class="dot amber"></span>Stale <b>{{ stale }}</b></a>
-      <a href="{{ qs(status='OFFLINE', page=1) }}"><span class="dot bad"></span>Offline <b>{{ offline }}</b></a>
-      <a href="{{ qs(status='NEVER_REPORTED', page=1) }}"><span class="dot gray"></span>Never reported <b>{{ never_reported }}</b></a>
+      <a href="{{ qs(status='ONLINE', page=1) }}"><span class="dot ok"></span>{{ 'Online' | tr }} <b>{{ online }}</b></a>
+      <a href="{{ qs(status='STALE', page=1) }}"><span class="dot amber"></span>{{ 'Stale' | tr }} <b>{{ stale }}</b></a>
+      <a href="{{ qs(status='OFFLINE', page=1) }}"><span class="dot bad"></span>{{ 'Offline' | tr }} <b>{{ offline }}</b></a>
+      <a href="{{ qs(status='NEVER_REPORTED', page=1) }}"><span class="dot gray"></span>{{ 'Never reported' | tr }} <b>{{ never_reported }}</b></a>
     </div>
     {% else %}
-    <p class="note" style="margin:0">No CSP is registered yet. Approve an enrollment or issue an API key to start monitoring.</p>
+    <p class="note" style="margin:0">{{ 'No CSP is registered yet. Approve an enrollment or issue an API key to start monitoring.' | tr }}</p>
     {% endif %}
     <details class="help">
-      <summary>{{ ico('info', 14) }}How statuses are decided</summary>
+      <summary>{{ ico('info', 14) }}{{ 'How statuses are decided' | tr }}</summary>
+{% if ui_lang() == 'hi' %}
+      <div class="help-body">
+        <p><strong>ऑनलाइन</strong> = पिछले {{ window }} मिनट में रिपोर्ट किया; <strong>देर से</strong> = पिछले एक घंटे में रिपोर्ट किया, पर हाल में नहीं; <strong>ऑफ़लाइन</strong> = उससे ज़्यादा समय से, या कभी नहीं।</p>
+        <p>डिवाइस वाले खाने में <strong>असली कारण की जाँच</strong> दिखती है (एजेंट 2.0+): <em>सॉफ्टवेयर की समस्या</em>, <em>ड्राइवर की समस्या</em>, <em>हार्डवेयर खराब होने का शक</em> और <em>सर्विस बंद है</em> पहचानी गई खराबियाँ हैं; <em>ठीक से काम नहीं कर रहा</em> का मतलब है कि डिवाइस चलता है पर किसी कमी के साथ (जैसे कागज़ कम); <em>जाँच ज़रूरी</em> का मतलब है कि अभी सबूत काफ़ी नहीं हैं। रंगीन टैग (अति गंभीर / गंभीर / मध्यम / कम) बताता है कि कारोबार पर कितना असर है; सबूत, रुकने वाले काम और क्या करें - यह देखने के लिए CSP खोलें।</p>
+        <p><strong>पुष्टि नहीं हुई</strong> (पीला) = डिवाइस लगा है, पर एजेंट पक्का नहीं कर पाया कि यह सही डिवाइस है (कोई आम एंट्री जैसे "USB Input Device" चुनी गई थी) - जब तक CSP एजेंट पेज पर <em>Find my device</em> इस्तेमाल न करे, इसे ठीक नहीं दिखाया जाता। डिवाइस के नीचे <strong>संपर्क नहीं</strong> का मतलब है कि CSP का PC ऑफ़लाइन है, इसलिए डिवाइस की अभी की स्थिति नहीं जाँची जा सकती। डैश (&ndash;) का मतलब है कि उस CSP का एजेंट इतना पुराना है कि वह डिवाइस रिपोर्ट नहीं करता।</p>
+{% else %}
       <div class="help-body">
         <p><strong>Online</strong> = reported within the last {{ window }} minutes; <strong>Stale</strong> = reported within the last hour but not recently; <strong>Offline</strong> = longer than that, or never.</p>
         <p>Device cells show a <strong>root-cause diagnosis</strong> (agent 2.0+): <em>Software issue</em>, <em>Driver issue</em>, <em>Suspected hardware failure</em> and <em>Service unavailable</em> are diagnosed faults; <em>Degraded</em> works with a limitation (for example low paper); <em>Diagnosis required</em> means the evidence is not enough yet. The coloured tag (Critical / High / Medium / Low) is the business severity; open a CSP for the evidence, affected workflows and recommended steps.</p>
         <p><strong>Unverified</strong> (amber) = the device is plugged in, but the agent could not confirm it is the right device (a generic entry such as "USB Input Device" was picked) - it is not shown as OK until the CSP uses <em>Find my device</em> on the agent page. <strong>Disconnected</strong> under a device means the CSP's PC is offline, so the device's current status can't be checked. A dash (&ndash;) means that CSP's agent is too old to report that device.</p>
+{% endif %}
       </div>
     </details>
   </section>
 
   <section class="card" aria-labelledby="att-h">
-    <h2 id="att-h">Needs attention</h2>
+    <h2 id="att-h">{{ 'Needs attention' | tr }}</h2>
     {% set att = [
       ('urgent', 'Critical / high severity issues', 'Across all devices', urgent_issues, 'has'),
       ('printer', 'Passbook printer', 'CSPs with a live problem', printer_problems, 'has'),
@@ -152,64 +159,64 @@
       {% for key, name, hint, n, cls in att if n %}
       <a class="issue-row {{ cls }}" href="{{ qs(problems_only='1', status=None, page=1) }}">
         <span class="ico">{{ ico(key) }}</span>
-        <span class="name">{{ name }}<small>{{ hint }}</small></span>
-        <span class="mini-bar" title="{{ n }} of {{ total }} CSPs"><span style="width:{{ (n * 100 / total) if total else 0 }}%"></span></span>
+        <span class="name">{{ name | tr }}<small>{{ hint | tr }}</small></span>
+        <span class="mini-bar" title="{% if ui_lang() == 'hi' %}{{ total }} में से {{ n }} CSP{% else %}{{ n }} of {{ total }} CSPs{% endif %}"><span style="width:{{ (n * 100 / total) if total else 0 }}%"></span></span>
         <span class="num">{{ n }}</span>
       </a>
       {% endfor %}
     </div>
-    <p class="note" style="margin:10px 0 0">Click a row to list the affected CSPs; open a CSP for the evidence and recommended steps.</p>
+    <p class="note" style="margin:10px 0 0">{{ 'Click a row to list the affected CSPs; open a CSP for the evidence and recommended steps.' | tr }}</p>
     {% else %}
-    <div class="all-clear">{{ ico('check', 18) }}No open device problems on CSPs that are reporting.</div>
+    <div class="all-clear">{{ ico('check', 18) }}{{ 'No open device problems on CSPs that are reporting.' | tr }}</div>
     {% endif %}
   </section>
 </div>
 
 <div class="section-head">
-  <h2>CSPs</h2>
-  <span class="hint">{{ matched }} of {{ total }} shown{% if problems_only %} &middot; problems only{% endif %}</span>
+  <h2>{{ 'CSPs' | tr }}</h2>
+  <span class="hint">{% if ui_lang() == 'hi' %}{{ total }} में से {{ matched }} दिखाए गए{% if problems_only %} &middot; सिर्फ़ समस्या वाले{% endif %}{% else %}{{ matched }} of {{ total }} shown{% if problems_only %} &middot; problems only{% endif %}{% endif %}</span>
 </div>
 <div class="table-card">
   <form method="get" class="toolbar" role="search">
     <div class="search-wrap">
       {{ ico('search', 15) }}
-      <label for="fleet-q" class="sr-only">Search CSPs</label>
-      <input id="fleet-q" name="q" value="{{ q }}" placeholder="Search by name or code&hellip;">
+      <label for="fleet-q" class="sr-only">{{ 'Search CSPs' | tr }}</label>
+      <input id="fleet-q" name="q" value="{{ q }}" placeholder="{{ 'Search by name or code…' | tr }}">
     </div>
-    <label for="fleet-status" class="sr-only">Status</label>
+    <label for="fleet-status" class="sr-only">{{ 'Status' | tr }}</label>
     <select id="fleet-status" name="status" class="auto-submit">
-      <option value="" {{ 'selected' if not status_filter }}>All statuses</option>
-      <option value="ONLINE" {{ 'selected' if status_filter == 'ONLINE' }}>Online</option>
-      <option value="STALE" {{ 'selected' if status_filter == 'STALE' }}>Stale</option>
-      <option value="OFFLINE" {{ 'selected' if status_filter == 'OFFLINE' }}>Offline</option>
-      <option value="NEVER_REPORTED" {{ 'selected' if status_filter == 'NEVER_REPORTED' }}>Never reported</option>
+      <option value="" {{ 'selected' if not status_filter }}>{{ 'All statuses' | tr }}</option>
+      <option value="ONLINE" {{ 'selected' if status_filter == 'ONLINE' }}>{{ 'Online' | tr }}</option>
+      <option value="STALE" {{ 'selected' if status_filter == 'STALE' }}>{{ 'Stale' | tr }}</option>
+      <option value="OFFLINE" {{ 'selected' if status_filter == 'OFFLINE' }}>{{ 'Offline' | tr }}</option>
+      <option value="NEVER_REPORTED" {{ 'selected' if status_filter == 'NEVER_REPORTED' }}>{{ 'Never reported' | tr }}</option>
     </select>
     <label class="toggle-label">
       <span class="switch">
         <input type="checkbox" name="problems_only" value="1" {{ 'checked' if problems_only }} class="auto-submit">
         <span class="track"></span>
       </span>
-      Problems only
+      {{ 'Problems only' | tr }}
     </label>
     {% if sort %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
     {% if refresh != '0' %}<input type="hidden" name="refresh" value="{{ refresh }}">{% endif %}
-    <button type="submit" class="btn btn-primary">Filter</button>
-    {% if q or status_filter or problems_only %}<a href="{{ url_for('ui.fleet') }}" class="btn btn-ghost">Clear</a>{% endif %}
+    <button type="submit" class="btn btn-primary">{{ 'Filter' | tr }}</button>
+    {% if q or status_filter or problems_only %}<a href="{{ url_for('ui.fleet') }}" class="btn btn-ghost">{{ 'Clear' | tr }}</a>{% endif %}
     <a href="{{ csv_url }}" class="btn btn-outline" style="margin-left:auto">
       {{ ico('download', 14) }}
-      Export CSV{% if matched != total %} ({{ matched }}){% endif %}
+      {{ 'Export CSV' | tr }}{% if matched != total %} ({{ matched }}){% endif %}
     </a>
   </form>
 
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr>
-      <th>CSP ID</th>
-      <th><a href="{{ sort_urls.name }}">Name{% if sort == 'name' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
-      <th><a href="{{ sort_urls.status }}">Status{% if sort == 'status' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
-      <th><a href="{{ sort_urls.last_seen }}">Last report{% if sort == 'last_seen' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
-      <th>Printer status</th><th>Micro-ATM status</th><th>Biometric status</th><th>GPS status</th>
-      <th><span class="sr-only">Open</span></th>
+      <th>{{ 'CSP ID' | tr }}</th>
+      <th><a href="{{ sort_urls.name }}">{{ 'Name' | tr }}{% if sort == 'name' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
+      <th><a href="{{ sort_urls.status }}">{{ 'Status' | tr }}{% if sort == 'status' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
+      <th><a href="{{ sort_urls.last_seen }}">{{ 'Last report' | tr }}{% if sort == 'last_seen' %} <span class="sort">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
+      <th>{{ 'Printer status' | tr }}</th><th>{{ 'Micro-ATM status' | tr }}</th><th>{{ 'Biometric status' | tr }}</th><th>{{ 'GPS status' | tr }}</th>
+      <th><span class="sr-only">{{ 'Open' | tr }}</span></th>
     </tr></thead>
     <tbody>
     {% for c in csps %}
@@ -217,39 +224,39 @@
         <td class="mono">{{ c.csp_id }}</td>
         <td><a class="row" href="{{ url_for('ui.csp_detail', csp_id=c.csp_id) }}">{{ c.name or '-' }}</a></td>
         <td>
-          {% if c.state == 'ONLINE' %}<span class="badge badge-green"><span class="dot"></span>Online</span>
-          {% elif c.state == 'STALE' %}<span class="badge badge-amber"><span class="dot"></span>Stale</span>
-          {% elif c.state == 'NEVER_REPORTED' %}<span class="badge badge-gray"><span class="dot"></span>Never reported</span>
-          {% else %}<span class="badge badge-red"><span class="dot"></span>Offline</span>{% endif %}
+          {% if c.state == 'ONLINE' %}<span class="badge badge-green"><span class="dot"></span>{{ 'Online' | tr }}</span>
+          {% elif c.state == 'STALE' %}<span class="badge badge-amber"><span class="dot"></span>{{ 'Stale' | tr }}</span>
+          {% elif c.state == 'NEVER_REPORTED' %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Never reported' | tr }}</span>
+          {% else %}<span class="badge badge-red"><span class="dot"></span>{{ 'Offline' | tr }}</span>{% endif %}
         </td>
-        <td title="{{ c.last_seen | ist }}" class="note" style="white-space:nowrap">{{ c.last_seen | relative_time }}</td>
+        <td title="{{ c.last_seen | ist }}" class="note" style="white-space:nowrap">{{ c.last_seen | relative_time | tr }}</td>
         <td>
           {% if c.printer_diag and not c.devices_unknown %}{{ diag_badge(c, 'printer') }}
-          {% elif c.devices_unknown and c.printer_configured %}<span class="badge badge-gray" title="CSP is offline - last reported: {{ 'OK' if c.printer_ok else 'Problem' }}"><span class="dot"></span>Disconnected</span><div class="sub">CSP offline</div>
-          {% elif not c.printer_configured %}<span class="badge badge-gray"><span class="dot"></span>Not set up</span>
-          {% elif c.printer_state == 'UNVERIFIED' %}<span class="badge badge-amber" title="Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page."><span class="dot"></span>Unverified</span>
-          {% elif c.printer_ok %}<span class="badge badge-green"><span class="dot"></span>OK</span>
-          {% else %}<span class="badge badge-red"><span class="dot"></span>Problem</span>{% endif %}
-          {% if c.printer_test_ran and not c.devices_unknown %}<div class="sub">Test print: {% if c.printer_test_ok %}ok{% else %}problem{% endif %}</div>{% endif %}
+          {% elif c.devices_unknown and c.printer_configured %}<span class="badge badge-gray" title="{{ 'CSP is offline - last reported:' | tr }} {{ ('OK' if c.printer_ok else 'Problem') | tr }}"><span class="dot"></span>{{ 'Disconnected' | tr }}</span><div class="sub">{{ 'CSP offline' | tr }}</div>
+          {% elif not c.printer_configured %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Not set up' | tr }}</span>
+          {% elif c.printer_state == 'UNVERIFIED' %}<span class="badge badge-amber" title="{{ 'Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page.' | tr }}"><span class="dot"></span>{{ 'Unverified' | tr }}</span>
+          {% elif c.printer_ok %}<span class="badge badge-green"><span class="dot"></span>{{ 'OK' | tr }}</span>
+          {% else %}<span class="badge badge-red"><span class="dot"></span>{{ 'Problem' | tr }}</span>{% endif %}
+          {% if c.printer_test_ran and not c.devices_unknown %}<div class="sub">{{ 'Test print:' | tr }} {{ ("OK" if c.printer_test_ok else "Problem") | tr }}</div>{% endif %}
         </td>
         <td>
           {% if c.microatm_diag and not c.devices_unknown %}{{ diag_badge(c, 'microatm') }}
-          {% elif c.devices_unknown and c.microatm_configured %}<span class="badge badge-gray" title="CSP is offline - last reported: {{ 'OK' if c.microatm_ok else 'Problem' }}"><span class="dot"></span>Disconnected</span><div class="sub">CSP offline</div>
-          {% elif not c.microatm_configured %}<span class="badge badge-gray"><span class="dot"></span>Not set up</span>
-          {% elif c.microatm_state == 'UNVERIFIED' %}<span class="badge badge-amber" title="Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page."><span class="dot"></span>Unverified</span>
-          {% elif c.microatm_ok %}<span class="badge badge-green"><span class="dot"></span>OK</span>
-          {% else %}<span class="badge badge-red"><span class="dot"></span>Problem</span>{% endif %}
+          {% elif c.devices_unknown and c.microatm_configured %}<span class="badge badge-gray" title="{{ 'CSP is offline - last reported:' | tr }} {{ ('OK' if c.microatm_ok else 'Problem') | tr }}"><span class="dot"></span>{{ 'Disconnected' | tr }}</span><div class="sub">{{ 'CSP offline' | tr }}</div>
+          {% elif not c.microatm_configured %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Not set up' | tr }}</span>
+          {% elif c.microatm_state == 'UNVERIFIED' %}<span class="badge badge-amber" title="{{ 'Plugged in, but it could not be confirmed to be the right device (a generic entry was picked). Ask the CSP to use Find my device on the agent page.' | tr }}"><span class="dot"></span>{{ 'Unverified' | tr }}</span>
+          {% elif c.microatm_ok %}<span class="badge badge-green"><span class="dot"></span>{{ 'OK' | tr }}</span>
+          {% else %}<span class="badge badge-red"><span class="dot"></span>{{ 'Problem' | tr }}</span>{% endif %}
         </td>
         <td>{{ device_cell(c, 'biometric') }}</td>
         <td>{{ device_cell(c, 'gps') }}</td>
-        <td><a class="row-go" href="{{ url_for('ui.csp_detail', csp_id=c.csp_id) }}" aria-label="Open {{ c.csp_id }}">{{ ico('go', 16) }}</a></td>
+        <td><a class="row-go" href="{{ url_for('ui.csp_detail', csp_id=c.csp_id) }}" aria-label="{{ 'Open' | tr }} {{ c.csp_id }}">{{ ico('go', 16) }}</a></td>
       </tr>
     {% else %}
       <tr><td colspan="9" class="empty">
         {{ ico('search', 28) }}
-        {% if problems_only %}No open problems right now.
-        {% elif q or status_filter %}No CSP matches this filter.
-        {% else %}No CSP has reported yet.{% endif %}
+        {% if problems_only %}{{ 'No open problems right now.' | tr }}
+        {% elif q or status_filter %}{{ 'No CSP matches this filter.' | tr }}
+        {% else %}{{ 'No CSP has reported yet.' | tr }}{% endif %}
       </td></tr>
     {% endfor %}
     </tbody>
@@ -257,7 +264,7 @@
   </div>
 
   <div class="table-foot">
-    <span>{% if matched %}Showing {{ (page - 1) * page_size + 1 }}&ndash;{{ [page * page_size, matched] | min }} of {{ matched }}{% else %}No results{% endif %}</span>
+    <span>{% if matched %}{% if ui_lang() == 'hi' %}{{ matched }} में से {{ (page - 1) * page_size + 1 }}&ndash;{{ [page * page_size, matched] | min }}{% else %}Showing {{ (page - 1) * page_size + 1 }}&ndash;{{ [page * page_size, matched] | min }} of {{ matched }}{% endif %}{% else %}{{ 'No results' | tr }}{% endif %}</span>
     {% if total_pages > 1 %}
     <nav class="pager" aria-label="Pages">
       {% if page > 1 %}<a href="{{ qs(page=page-1) }}" aria-label="Previous page">&larr;</a>{% endif %}
