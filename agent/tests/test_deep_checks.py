@@ -131,7 +131,8 @@ class BiometricRdCheckTests(unittest.TestCase):
     def test_a_recognised_brand_with_no_rd_service_is_not_flagged(self):
         with self._with_services([]):
             out = dc.apply_biometric_rd_check(dict(BIO_OK))
-        self.assertEqual({k: v for k, v in out.items() if k != "rd"}, BIO_OK)
+        self.assertEqual({k: v for k, v in out.items() if k not in ("rd", "rd_state")}, BIO_OK)
+        self.assertEqual(out["rd_state"], "NO_ANSWER")          # a fact for the server, not a fault
 
     def test_one_ready_service_among_several_is_enough(self):
         with self._with_services([{"status": "NOTREADY", "info": "", "port": 11100},

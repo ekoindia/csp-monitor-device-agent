@@ -503,3 +503,58 @@ CREATE TABLE IF NOT EXISTS diagnosis_feedback (
     note        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_dfeedback_code ON diagnosis_feedback(device, code);
+
+-- ===================================================================================================
+-- Advanced detection (fleet-wide outages, printer mapping). Additive only.
+-- ===================================================================================================
+
+-- Admin-editable thresholds (see detection_config.py for the defaults).
+CREATE TABLE IF NOT EXISTS detection_settings (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    updated_by  TEXT,
+    updated_at  TEXT
+);
+
+-- Morpho RD service state CHANGES only (never one row per heartbeat).
+CREATE TABLE IF NOT EXISTS rd_state_changes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    csp_id      TEXT NOT NULL,
+    old_state   TEXT,
+    new_state   TEXT NOT NULL,
+    changed_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rd_changes_time ON rd_state_changes(changed_at);
+
+-- Problems that span many CSPs (e.g. a possible Morpho service outage). Never more than one OPEN row per kind.
+CREATE TABLE IF NOT EXISTS fleet_alerts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'OPEN',
+    severity        TEXT NOT NULL,
+    confidence      TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    root_cause      TEXT,
+    scanners        INTEGER NOT NULL DEFAULT 0,
+    locations       INTEGER NOT NULL DEFAULT 0,
+    monitored       INTEGER NOT NULL DEFAULT 0,
+    affected_json   TEXT,
+    evidence_json   TEXT,
+    first_detected  TEXT NOT NULL,
+    last_detected   TEXT NOT NULL,
+    resolved_at     TEXT,
+    updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_alerts_status ON fleet_alerts(kind, status);
+
+-- Terminal registry from the LHO: which terminal ID each CSP is, which passbook printer serial is mapped to it,
+-- and which LHO it belongs to. Imported by an administrator (read-only use: never written back to the LHO).
+CREATE TABLE IF NOT EXISTS terminal_registry (
+    csp_id          TEXT PRIMARY KEY,
+    terminal_id     TEXT,
+    printer_serial  TEXT,
+    lho             TEXT,
+    updated_by      TEXT,
+    updated_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_terminal_serial ON terminal_registry(printer_serial);

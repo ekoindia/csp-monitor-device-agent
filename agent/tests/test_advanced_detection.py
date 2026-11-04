@@ -1,0 +1,200 @@
+"""Agent 2.4.0 detection: passbook printer (PRT paper not present, PR2, print failures, serial number, Epson software),
+micro-ATM PeriService watching, and the Morpho RD state reported for the server's outage detection.
+Evidence structures are exactly what the Windows queries return; no hardware needed."""
+import os
+import sys
+import unittest
+from datetime import timedelta
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import deep_checks as dc
+import device_health as dh
+import diagnostics as dg
+from test_diagnostics import NOW, Base, ev, health, status, svc
+
+PLQ = "EPSON PLQ-20"
+PRN = {"Name": PLQ, "PrinterStatus": 3, "DetectedErrorState": 2, "WorkOffline": False,
+       "DriverName": "EPSON PLQ-20 ESC/P2", "PortName": "USB001"}
+USB_SUPPORT = dh._enrich_device("USB Printing Support", {"Status": "OK", "Class": "USB",
+                                                        "InstanceId": r"USB\VID_04B8&PID_0005\L5HF012345"})
+
+
+def plq_status(**extra):
+    r = {"name": PLQ, "instance": "", "cm_code": 0, "problem": "", "status": "idle (ready)"}
+    return status("printer", r, recognised=True, **extra)
+
+
+def evidence(**kw):
+    e = ev(**{k: v for k, v in kw.items() if k in ("services", "drivers", "events", "printers", "jobs")})
+    e["print_errors"] = kw.get("print_errors", [])
+    e["software"] = kw.get("software")
+    return e
+
+
+def job(status_text="Paper Out", mask=0x40, minutes_ago=2):
+    return {"Name": f"{PLQ}, 7", "JobStatus": status_text, "StatusMask": mask,
+            "TimeSubmitted": (NOW - timedelta(minutes=minutes_ago)).isoformat()}
+
+
+def print_error(msg, minutes_ago=30):
+    return {"id": 372, "t": NOW - timedelta(minutes=minutes_ago), "msg": msg}
+
+
+class Printer(Base):
+    def run_printer(self, st=None, **kw):
+        kw.setdefault("printers", [PRN])
+        return self.run_dx(health(printer=st or plq_status()), evidence(**kw))["printer"]
+
+    # --- PRT paper not present ------------------------------------------------------------------------------------
+    def test_paper_not_present_is_reported_only_when_a_passbook_print_is_waiting(self):
+        d = self.run_printer(jobs=[job()])
+        f = d["findings"][0]
+        self.assertEqual((f["code"], f["category"], f["confidence"]), ("PASSBOOK_PAPER_NOT_PRESENT", "consumable", "confirmed"))
+        self.assertIn("PRT paper not present", f["title"])
+
+    def test_an_idle_passbook_printer_without_a_passbook_is_not_a_problem(self):
+        d = self.run_printer(printers=[dict(PRN, DetectedErrorState=4)])
+        self.assertEqual(d["findings"], [])
+        self.assertTrue(any("No passbook is inserted" in n for n in d["notes"]))
+
+    def test_paper_not_present_is_told_apart_from_offline(self):
+        d = self.run_printer(printers=[dict(PRN, DetectedErrorState=9)])
+        self.assertNotIn("PASSBOOK_PAPER_NOT_PRESENT", [f["code"] for f in d["findings"]])
+        self.assertIn("PRINTER_9", [f["code"] for f in d["findings"]])
+
+    def test_an_office_printer_out_of_paper_keeps_the_ordinary_finding(self):
+        office = dict(PRN, Name="HP LaserJet M1005", DriverName="HP LaserJet M1005", DetectedErrorState=4)
+        st = status("printer", {"name": "HP LaserJet M1005", "instance": "", "cm_code": 0, "problem": "", "status": "x"})
+        self.assertEqual(self.run_printer(st, printers=[office])["findings"][0]["code"], "PRINTER_4")
+
+    # --- PR2 / print failures -------------------------------------------------------------------------------------
+    def test_a_pr2_error_in_the_windows_print_log_is_a_configuration_issue(self):
+        d = self.run_printer(print_errors=[print_error(f"The document Passbook failed to print on printer {PLQ}. "
+                                                       "PR2 emulation not set. Win32 error code returned: 0x8007000d")])
+        f = d["findings"][0]
+        self.assertEqual((f["code"], f["category"]), ("PASSBOOK_PR2_ERROR", "configuration"))
+        self.assertIn("0x8007000d", f["evidence"][0])
+
+    def test_repeated_unexplained_failures_are_flagged_as_unknown_not_blamed_on_anything(self):
+        errs = [print_error(f"The document X failed to print on printer {PLQ}. Win32 error code returned: 1804", m)
+                for m in (10, 50)]
+        f = self.run_printer(print_errors=errs)["findings"][0]
+        self.assertEqual((f["code"], f["category"], f["confidence"]), ("PRINT_FAILURES_UNEXPLAINED", "unknown", "possible"))
+
+    def test_failures_already_explained_by_another_finding_only_add_a_note(self):
+        errs = [print_error(f"The document X failed to print on printer {PLQ}.", m) for m in (10, 50)]
+        d = self.run_printer(printers=[dict(PRN, WorkOffline=True)], print_errors=errs)
+        self.assertEqual([f["code"] for f in d["findings"]], ["PRINTER_WORK_OFFLINE"])
+        self.assertTrue(any("consistent with" in n for n in d["notes"]))
+
+    def test_a_single_failure_is_not_flagged(self):
+        d = self.run_printer(print_errors=[print_error(f"The document X failed to print on printer {PLQ}.")])
+        self.assertEqual(d["findings"], [])
+
+    def test_failures_on_another_printer_are_ignored(self):
+        d = self.run_printer(print_errors=[print_error("failed to print on printer HP LaserJet", m) for m in (5, 9)])
+        self.assertEqual(d["findings"], [])
+
+    # --- Epson software -------------------------------------------------------------------------------------------
+    def epson_sw(self, state):
+        return [{"key": "epson_software", "name": "Epson printer software (status monitor / barcode)", "installed": True,
+                 "version": "1.2", "running": state == "Running", "service_state": state, "process": "", "crashes": []}]
+
+    def test_a_stopped_epson_component_is_a_software_issue_with_barcode_warning(self):
+        d = self.run_printer(software=self.epson_sw("Stopped"))
+        f = d["findings"][0]
+        self.assertEqual((f["code"], f["category"]), ("EPSON_SOFTWARE_NOT_RUNNING", "software"))
+        self.assertIn("Barcode printing may be affected", f["title"])
+        self.assertEqual(f["severity"], "medium")
+
+    def test_a_running_epson_component_is_fine(self):
+        self.assertEqual(self.run_printer(software=self.epson_sw("Running"))["findings"], [])
+
+    def test_an_epson_service_reported_by_the_service_rules_is_not_reported_twice(self):
+        d = self.run_printer(software=self.epson_sw("Stopped"),
+                             services=[svc("EPSON_PLQ_Monitor", "EPSON PLQ Status Monitor", state="Stopped", start="Auto",
+                                           path=r"C:\Program Files\EPSON\mon.exe")])
+        codes = [f["code"] for f in d["findings"]]
+        self.assertIn("SERVICE_STOPPED:EPSON_PLQ_Monitor", codes)
+        self.assertNotIn("EPSON_SOFTWARE_NOT_RUNNING", codes)
+
+    def test_epson_services_are_not_blamed_on_a_non_epson_passbook_printer(self):
+        st = status("printer", {"name": "TVS MSP 250", "instance": "", "cm_code": 0, "problem": "", "status": "x"})
+        d = self.run_printer(st, printers=[dict(PRN, Name="TVS MSP 250", DriverName="TVS MSP 250")],
+                             services=[svc("EpsonScanSvc", "Epson Scan Service", state="Stopped", start="Auto",
+                                           path=r"C:\Windows\escsvc.exe")])
+        self.assertEqual(d["findings"], [])
+
+    # --- facts for the server (serial / driver) -------------------------------------------------------------------
+    def test_facts_carry_the_usb_serial_and_the_windows_driver(self):
+        usb = dh.printer_usb_identity(PLQ, [USB_SUPPORT])
+        facts = self.run_printer(plq_status(usb=usb))["facts"]
+        self.assertEqual((facts["serial"], facts["serial_state"], facts["driver"], facts["passbook"]),
+                         ("L5HF012345", "read", "EPSON PLQ-20 ESC/P2", True))
+
+    def test_a_com_port_printer_has_no_readable_serial(self):
+        facts = self.run_printer(printers=[dict(PRN, PortName="COM3")])["facts"]
+        self.assertEqual((facts["serial"], facts["serial_state"]), ("", "not_usb"))
+
+
+class SerialNumber(unittest.TestCase):
+    def test_a_real_serial_is_read_from_the_instance_id(self):
+        self.assertEqual(dh.serial_from_instance(r"USB\VID_04B8&PID_0005\L5HF012345"), "L5HF012345")
+
+    def test_a_windows_generated_id_is_not_a_serial(self):
+        self.assertEqual(dh.serial_from_instance(r"USB\VID_04B8&PID_0005\6&2C1A3B&0&1"), "")
+        ident = dh.printer_usb_identity(PLQ, [dh._enrich_device("USB Printing Support", {
+            "Class": "USB", "InstanceId": r"USB\VID_04B8&PID_0005\6&2C1A3B&0&1"})])
+        self.assertEqual(ident["serial_state"], "not_exposed")
+
+    def test_two_unrelated_usb_printers_are_never_guessed_between(self):
+        other = dh._enrich_device("USB Printing Support", {"Class": "USB", "InstanceId": r"USB\VID_03F0&PID_3B17\CN1234"})
+        self.assertEqual(dh.printer_usb_identity(PLQ, [USB_SUPPORT, other])["serial"], "L5HF012345")   # brand decides
+        same = dh._enrich_device("USB Printing Support", {"Class": "USB", "InstanceId": r"USB\VID_04B8&PID_0005\X999"})
+        self.assertEqual(dh.printer_usb_identity(PLQ, [USB_SUPPORT, same])["serial_state"], "unknown")
+
+
+class PeriService(Base):
+    def test_periservice_is_expected_on_any_pc_with_a_micro_atm(self):
+        sw = dg.SOFTWARE_BY_KEY["periservice"]
+        self.assertTrue(dg._is_expected(sw, {"present": True}, {"cfg": {}}))
+        self.assertFalse(dg._is_expected(sw, {"present": False}, {"cfg": {}}))
+
+    def test_a_stopped_periservice_service_is_found_by_the_service_rules(self):
+        r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071\1"})
+        d = self.run_dx(health(microatm=status("microatm", r)),
+                        ev(services=[svc("PeriService", "PeriService", state="Stopped", start="Auto",
+                                         path=r"C:\Program Files\Peri\PeriService.exe")]))["microatm"]
+        self.assertIn("SERVICE_STOPPED:PeriService", [f["code"] for f in d["findings"]])
+
+    def test_its_version_is_reported_for_the_server_to_judge(self):
+        r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071\1"})
+        e = ev()
+        e["software"] = [{"key": "periservice", "name": "Micro-ATM PeriService", "process": "PeriService", "installed": True,
+                          "version": "1.0.3", "source": "service program", "running": True, "crashes": []}]
+        inv = self.run_dx(health(microatm=status("microatm", r)), e)["microatm"]["software"]
+        p = next(x for x in inv if x["key"] == "periservice")
+        self.assertEqual((p["installed"], p["version"], p["expected"], p["running"]), (True, "1.0.3", True, True))
+
+
+class RdState(unittest.TestCase):
+    BIO = {"configured": True, "present": True, "ok": True, "status": "OK", "resolved_name": "MorphoSmart"}
+
+    def setUp(self):
+        dc.clear_cache()
+
+    def test_ready_and_not_ready_are_reported_as_facts(self):
+        for answers, expected in (([{"status": "READY", "info": "Morpho_RD_Service", "port": 11100}], "READY"),
+                                  ([{"status": "NOTREADY", "info": "Morpho_RD_Service", "port": 11100}], "NOT_READY")):
+            dc.clear_cache()
+            with mock.patch.object(dc, "probe_rd_services", return_value=answers):
+                out = dc.apply_biometric_rd_check(dict(self.BIO))
+            self.assertEqual(out["rd_state"], expected)
+            self.assertTrue(out["ok"])                       # NOT READY still never turns the device red
+
+
+if __name__ == "__main__":
+    unittest.main()

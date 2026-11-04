@@ -117,10 +117,21 @@ def _migrate_csps_columns(conn):
         "update_capable": "INTEGER",
         "updater_version": "TEXT",
         "agent_sequence": "INTEGER",
+        # Morpho RD service state (READY / NOT_READY / NO_ANSWER) and since when - for fleet-wide outage detection
+        "biometric_rd_state": "TEXT",
+        "biometric_rd_since": "TEXT",
     }
     for col_name, col_type in new_columns.items():
         if col_name not in existing:
             conn.execute(f"ALTER TABLE csps ADD COLUMN {col_name} {col_type}")
+
+
+def _migrate_device_issues(conn):
+    """Unified issue record: transaction impact (confirmed / potential / none) and the device's serial number."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(device_issues)").fetchall()}
+    for name, ddl in (("impact", "TEXT"), ("device_serial", "TEXT")):
+        if name not in existing:
+            conn.execute(f"ALTER TABLE device_issues ADD COLUMN {name} {ddl}")
 
 
 def setup():
@@ -136,6 +147,7 @@ def setup():
         _migrate_csps_columns(conn)
         _migrate_admin_users(conn)
         _migrate_api_keys_table(conn)
+        _migrate_device_issues(conn)
         import software
         software.seed_defaults(conn)
         conn.commit()

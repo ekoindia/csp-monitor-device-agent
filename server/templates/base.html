@@ -10,6 +10,7 @@
 {% set nav = [
   ('ui.fleet', 'Fleet', 'fleet', ep == 'ui.fleet' or ep == 'ui.csp_detail'),
   ('ui.agent_updates', 'Agent Updates', 'updates', ep == 'ui.agent_updates'),
+  ('ui.issues_page', 'Issues', 'alert', ep.startswith('ui.issues')),
   ('ui.software_page', 'Software', 'software', ep == 'ui.software_page'),
   ('ui.diagnosis_learning', 'Diagnosis Outcomes', 'audit', ep == 'ui.diagnosis_learning'),
   ('ui.email_campaigns', 'Email Campaigns', 'mail', ep.startswith('ui.email_')),
@@ -30,6 +31,7 @@
 {%- elif name == 'enroll' %}<circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.1"/><path d="M16 17l2 2 4-4"/>
 {%- elif name == 'key' %}<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/>
 {%- elif name == 'audit' %}<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 6H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"/><path d="M8 12h8M8 16h5"/>
+{%- elif name == 'alert' %}<path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17.5v.01"/>
 {%- elif name == 'menu' %}<path d="M4 6h16M4 12h16M4 18h16"/>
 {%- elif name == 'chevrons' %}<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>
 {%- elif name == 'logout' %}<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5M15 12H3"/>
@@ -54,7 +56,7 @@
     </div>
     <nav class="side-nav">
       <div class="nav-label">{{ 'Monitor' | tr }}</div>
-      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) and (is_admin() or endpoint in ('ui.fleet', 'ui.software_page', 'ui.diagnosis_learning')) %}
+      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) and (is_admin() or endpoint in ('ui.fleet', 'ui.issues_page', 'ui.software_page', 'ui.diagnosis_learning')) %}
         {% if endpoint == 'ui.email_campaigns' or (endpoint == 'ui.enrollments' and has_endpoint is defined and not has_endpoint('ui.email_campaigns')) %}<div class="nav-label">{{ 'Manage' | tr }}</div>{% endif %}
         <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}" data-tip="{{ label | tr }}" {% if active %}aria-current="page"{% endif %}>
           {{ icon(ico) }}<span class="label">{{ label | tr }}</span>{% if endpoint == 'ui.enrollments' and pending_enrollments %}<span class="count sev-high" title="{{ pending_enrollments }} waiting for approval">{{ pending_enrollments }}</span>{% endif %}
@@ -92,6 +94,9 @@
       {% with messages = get_flashed_messages() %}
         {% for m in messages %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
       {% endwith %}
+      {% if open_fleet_alerts is defined and request.endpoint != 'ui.issues_page' %}{% for a in open_fleet_alerts() %}
+        <div class="flash" role="alert" style="background:#FEF2F2;border-color:#FECACA;color:#7F1D1D"><strong>{{ a.title | tr }}</strong> &middot; <a href="{{ url_for('ui.issues_page') }}">{{ 'Details' | tr }}</a></div>
+      {% endfor %}{% endif %}
       {% block body %}{% endblock %}
     </main>
   </div>

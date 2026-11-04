@@ -293,6 +293,7 @@ _USB_VENDORS = {
     "2C0F": "Mantra Softech", "225D": "Morpho/Idemia", "079B": "Sagem/Morpho",
     "1162": "SecuGen", "16D1": "Suprema", "05BA": "DigitalPersona", "1491": "Futronic",
     "0B00": "Ingenico", "11CA": "Verifone",
+    "04B8": "Epson", "0B1B": "Olivetti",
     "1546": "u-blox", "091E": "Garmin",
 }
 _VID_PID = re.compile(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", re.I)
@@ -485,6 +486,43 @@ def printer_status(configured_name: str, printers: list = None) -> dict:
                 "recognised": is_recognised(match, _KNOWN_PRINTER_BRANDS), "_row": match}
     return {"configured": True, "present": False, "ok": False,
             "status": "not found — check the printer is connected and installed"}
+
+
+# A USB printer's serial number is the last part of its Windows device instance ID
+# (USB\VID_04B8&PID_0005\<serial>). When the printer reports no serial number,
+# Windows makes one up, which always contains '&' (e.g. 6&2C1A3B&0&1).
+_PASSBOOK_HINTS = ("plq", "passbook", "pr2", "olivetti", "pr 2")
+
+
+def is_passbook_printer(*texts) -> bool:
+    t = " ".join(str(x or "") for x in texts).lower()
+    return any(h in t for h in _PASSBOOK_HINTS)
+
+
+def serial_from_instance(instance: str) -> str:
+    parts = str(instance or "").split("\\")
+    if len(parts) < 3 or not parts[0].upper().startswith("USB") or not _VID_PID.search(parts[1]):
+        return ""
+    tail = parts[-1].strip()
+    return "" if (not tail or "&" in tail) else tail
+
+
+def printer_usb_identity(printer_name: str, all_devices: list) -> dict:
+    """{serial, serial_state, vid, pid, make} for the passbook printer's USB connection. Read-only, from the device
+    list already scanned (no extra Windows query). serial_state: read / not_exposed (USB, but the printer reports no
+    serial number) / unknown (no single USB printer could be matched to it - never a guess)."""
+    cands = [d for d in all_devices or [] if d.get("vid")
+             and (d.get("class") in _PRINT_CLASSES or "printing support" in str(d.get("name", "")).lower())]
+    brand_words = str(printer_name or "").lower().split()
+    if len(cands) > 1:
+        same_brand = [d for d in cands if d.get("vendor") and d["vendor"].split("/")[0].lower() in brand_words]
+        cands = same_brand or cands
+    if len(cands) != 1:
+        return {"serial": "", "serial_state": "unknown", "vid": "", "pid": "", "make": ""}
+    d = cands[0]
+    serial = serial_from_instance(d.get("instance", ""))
+    return {"serial": serial, "serial_state": "read" if serial else "not_exposed",
+            "vid": d.get("vid", ""), "pid": d.get("pid", ""), "make": d.get("vendor", "")}
 
 
 # Micro-ATM models that connect and enumerate fine in Windows but can no longer
@@ -1068,6 +1106,11 @@ def _check_impl(printer_name: str, microatm_name: str, software_process: str = "
     except Exception:
         pass
     printer["resolved_name"] = resolved_printer_name
+    if printer.get("present"):
+        try:
+            printer["usb"] = printer_usb_identity(resolved_printer_name, all_devices)
+        except Exception:
+            pass
     microatm["resolved_name"] = resolved_microatm_name
     biometric["resolved_name"] = resolved_biometric_name
     gps["resolved_name"] = resolved_gps_name

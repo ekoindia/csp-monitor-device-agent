@@ -11,6 +11,7 @@ from flask import Blueprint, jsonify, request
 from db import get_connection
 from device_state import derive_device_state
 import diagnosis
+import outage
 import learning
 import updates
 from events import apply_device_transition, record_event
@@ -195,6 +196,13 @@ def report():
         updates.sweep_stale(conn)
         # Root-cause diagnosis (agent 2.0+). Devices covered by it get their events/
         # incidents from the issue history; older agents keep the shallow logic below.
+        # Morpho RD state changes -> fleet-wide outage evaluation (before the diagnosis, which reads the result).
+        # Guarded: a bug here must never fail a heartbeat.
+        try:
+            if outage.record(conn, csp_id, body.get("biometric"), now):
+                outage.evaluate(conn, now)
+        except Exception:                      # noqa: BLE001
+            log.exception("outage detection failed for %s", csp_id)
         diag_handled = diagnosis.store(conn, csp_id, body, now)
         try:                                   # outcome records (agent 2.3+): must never be able to fail a heartbeat
             learning.store(conn, csp_id, body, now)

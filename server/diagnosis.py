@@ -5,10 +5,16 @@ before it is stored: a report can never put arbitrary markup or unbounded text
 into the database, and a malformed diagnosis can never break the heartbeat.
 """
 import json
+import logging
 from datetime import datetime, timezone
 
+import detection_config
+import outage
+import printer_checks
 import software
 from events import record_event
+
+log = logging.getLogger("csp_monitor.diagnosis")
 
 DEVICES = ("printer", "microatm", "biometric", "gps")
 HEALTH_STATES = {"HEALTHY", "DEGRADED", "SOFTWARE_ISSUE", "DRIVER_ISSUE", "SUSPECTED_HARDWARE",
@@ -72,6 +78,7 @@ def clean_finding(f):
             "root_cause": _s(f.get("root_cause"), 400),
             "confidence": f.get("confidence") if f.get("confidence") in CONFIDENCES else "possible",
             "category": _s(f.get("category"), 30), "evidence": _list(f.get("evidence"), 10, 240),
+            "blocks": bool(f.get("blocks")),
             "actions": _list(f.get("actions"), 9, 300), "operator_action": bool(f.get("operator_action", True)),
             "auto_fix": ({"type": _s(fix.get("type"), 30), "service": _s(fix.get("service"), 80),
                           "label": _s(fix.get("label"), 80)} if fix else None)}
@@ -98,7 +105,18 @@ def store(conn, csp_id, body, now=None):
         # The agent reports facts about each device's vendor software; the administrator's required versions decide
         # whether that is a problem (not installed / out of date).
         inventory = software.annotate(software.clean_inventory(d.get("software"), dev), software.requirements(conn))
-        sw_findings = [x for x in (clean_finding(f) for f in software.findings_for(inventory)) if x]
+        server_side = list(software.findings_for(inventory))
+        facts = None
+        try:                          # checks that need central data; must never be able to break a heartbeat
+            if dev == "printer":
+                facts = printer_checks.clean_facts(d.get("facts"))
+                server_side += printer_checks.findings_for(conn, csp_id, facts,
+                                                           detection_config.get_all(conn)["passbook_emulation"])
+            elif dev == "biometric":
+                server_side += outage.findings_for_csp(conn, csp_id, now)
+        except Exception:             # noqa: BLE001
+            log.exception("server-side checks failed for %s/%s", csp_id, dev)
+        sw_findings = [x for x in (clean_finding(f) for f in server_side) if x]
         findings += sw_findings
         if sw_findings:
             order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
@@ -108,7 +126,7 @@ def store(conn, csp_id, body, now=None):
         detail = {"checked": _list(d.get("checked"), 12, 160), "not_checked": _list(d.get("not_checked"), 8, 240),
                   "notes": _list(d.get("notes"), 6, 240), "impact": _impact(d.get("impact")),
                   "verification": _verification(d.get("verification")),
-                  "software": inventory,
+                  "software": inventory, "facts": facts,
                   "actions_taken": [{"t": _s(a.get("t"), 40), "action": _s(a.get("action"), 30),
                                      "target": _s(a.get("target"), 80), "result": _s(a.get("result"), 160)}
                                     for a in (d.get("actions_taken") or [])[-5:] if isinstance(a, dict)]}
@@ -123,8 +141,12 @@ def store(conn, csp_id, body, now=None):
             (csp_id, dev, state, severity, summary, json.dumps(detail),
              _s(d.get("last_healthy_at"), 40) or None, now))
         codes = []
+        serial = (facts or {}).get("serial") or None
         for f in findings:
             codes.append(f["code"])
+            # Transaction impact: "confirmed" needs real transaction data, which the server does not receive yet, so a
+            # problem that blocks the device's work is "potential" and anything else "none" - never an invented number.
+            impact = "potential" if f["blocks"] or f["severity"] in ("critical", "high") else "none"
             row = conn.execute("SELECT id FROM device_issues WHERE csp_id=? AND device=? AND code=? AND status='OPEN'",
                                (csp_id, dev, f["code"])).fetchone()
             values = (f["state"], f["severity"], f["title"], f["symptom"], f["root_cause"], f["confidence"],
@@ -133,15 +155,16 @@ def store(conn, csp_id, body, now=None):
             if row:
                 conn.execute("""UPDATE device_issues SET state=?, severity=?, title=?, symptom=?, root_cause=?,
                                 confidence=?, category=?, evidence_json=?, actions_json=?, operator_action=?,
-                                auto_fix_json=?, last_seen=? WHERE id=?""", values + (now, row["id"]))
+                                auto_fix_json=?, last_seen=?, impact=?, device_serial=COALESCE(?, device_serial)
+                                WHERE id=?""", values + (now, impact, serial, row["id"]))
             else:
                 n = conn.execute("SELECT COUNT(*) c FROM device_issues WHERE csp_id=? AND device=? AND code=?",
                                  (csp_id, dev, f["code"])).fetchone()["c"]
                 conn.execute("""INSERT INTO device_issues (csp_id, device, code, state, severity, title, symptom,
                                 root_cause, confidence, category, evidence_json, actions_json, operator_action,
-                                auto_fix_json, status, first_seen, last_seen, occurrences)
-                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'OPEN',?,?,?)""",
-                             (csp_id, dev, f["code"]) + values + (now, now, n + 1))
+                                auto_fix_json, status, first_seen, last_seen, occurrences, impact, device_serial)
+                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'OPEN',?,?,?,?,?)""",
+                             (csp_id, dev, f["code"]) + values + (now, now, n + 1, impact, serial))
                 record_event(conn, csp_id, f"{dev}_issue_opened", f"{f['severity']}: {f['title']}")
         still = conn.execute("SELECT id, code, title FROM device_issues WHERE csp_id=? AND device=? AND status='OPEN'",
                              (csp_id, dev)).fetchall()

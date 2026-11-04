@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Issues' | tr }} - CSP Device Monitor{% endblock %}
+{% block body %}
+<h1>{{ 'Issues' | tr }}</h1>
+<p class="note" style="margin-top:4px">{{ 'Every device problem the agents found, across all CSPs, with its evidence and probable cause. Issues close by themselves when the next check passes.' | tr }}</p>
+
+{% for a in open_alerts %}
+<div class="panel" style="border-color:#FECACA;background:#FEF2F2">
+  <h2 style="font-size:1.05rem;margin:0 0 6px">{{ a.title | tr }}</h2>
+  <p class="note" style="margin:0 0 8px"><span class="sev sev-critical">{{ 'critical' | tr }}</span>
+    {{ 'Confidence' | tr }}: <strong>{{ a.confidence | tr }}</strong> &middot;
+    {{ 'First detected' | tr }}: {{ a.first_detected | relative_time }} &middot; {{ 'Last detected' | tr }}: {{ a.last_detected | relative_time }}</p>
+  <p style="margin:0 0 8px"><strong>{{ 'Probable root cause' | tr }}:</strong> {{ a.root_cause | tr }}</p>
+  <details><summary>{{ 'Evidence and affected CSPs' | tr }} ({{ a.scanners }})</summary>
+    <ul>{% for e in a.evidence %}<li>{{ e | tr }}</li>{% endfor %}</ul>
+    <p class="note">{% for x in a.affected %}<a href="{{ url_for('ui.csp_detail', csp_id=x.csp_id) }}">{{ x.csp_id }}</a>{% if x.lho %} ({{ x.lho }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
+    <p class="note">{{ 'Recommended action' | tr }}: {{ 'Do not replace scanners at these CSPs. Tell RMs it is a Morpho-side problem; it closes by itself when the scanners report READY again.' | tr }}</p>
+  </details>
+</div>
+{% endfor %}
+
+<div class="kpi-grid cols-auto">
+  {% for key, label, tone in [('csps', 'Affected CSPs', 'bad'), ('devices', 'Affected devices', 'bad'), ('critical', 'Active critical issues', 'bad'),
+       ('software', 'Software-related issues', 'amber'), ('hardware_config', 'Hardware / configuration issues', 'amber'),
+       ('outages', 'Possible service outages', 'bad'), ('impacting', 'Transaction-impacting issues', 'amber'), ('resolved', 'Resolved (last 7 days)', 'ok')] %}
+  <div class="kpi-card {{ ('tone-' ~ tone) if summary[key] else 'tone-zero' }}">
+    <div class="kpi-label">{{ label | tr }}</div>
+    <div class="kpi-value">{{ summary[key] }}</div>
+  </div>
+  {% endfor %}
+</div>
+<p class="note">{{ 'Transaction impact is shown as potential: no transaction data reaches this dashboard yet, so no failure count is invented.' | tr }}</p>
+
+<div class="table-card">
+  <form method="get" class="toolbar filters" role="search" style="display:grid">
+    <div><label for="f-device">{{ 'Device type' | tr }}</label><select id="f-device" name="device"><option value="">{{ 'All' | tr }}</option>{% for k, v in devices.items() %}<option value="{{ k }}" {{ 'selected' if f.device == k }}>{{ v | tr }}</option>{% endfor %}</select></div>
+    <div><label for="f-csp">{{ 'CSP code / terminal ID' | tr }}</label><input id="f-csp" name="csp" value="{{ f.csp }}"></div>
+    <div><label for="f-lho">LHO</label><select id="f-lho" name="lho"><option value="">{{ 'All' | tr }}</option>{% for l in lhos %}<option {{ 'selected' if f.lho == l }}>{{ l }}</option>{% endfor %}</select></div>
+    <div><label for="f-cat">{{ 'Issue category' | tr }}</label><select id="f-cat" name="category"><option value="">{{ 'All' | tr }}</option>{% for c in cats %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c | tr }}</option>{% endfor %}</select></div>
+    <div><label for="f-sev">{{ 'Severity' | tr }}</label><select id="f-sev" name="severity"><option value="">{{ 'All' | tr }}</option>{% for s in severities %}<option value="{{ s }}" {{ 'selected' if f.severity == s }}>{{ s | tr }}</option>{% endfor %}</select></div>
+    <div><label for="f-status">{{ 'Resolution status' | tr }}</label><select id="f-status" name="status">{% for s, l in [('OPEN', 'Open'), ('RESOLVED', 'Resolved'), ('ALL', 'All')] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ l | tr }}</option>{% endfor %}</select></div>
+    <div><label for="f-from">{{ 'Detected from' | tr }}</label><input id="f-from" type="date" name="from" value="{{ f['from'] }}"></div>
+    <div><label for="f-to">{{ 'Detected to' | tr }}</label><input id="f-to" type="date" name="to" value="{{ f.to }}"></div>
+    <div><button type="submit" class="btn btn-primary">{{ 'Filter' | tr }}</button> <a href="{{ url_for('ui.issues_page') }}" class="btn btn-ghost">{{ 'Clear' | tr }}</a></div>
+  </form>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th>CSP</th><th>{{ 'Terminal ID' | tr }}</th><th>{{ 'Device' | tr }}</th><th>{{ 'Issue' | tr }}</th><th>{{ 'Severity' | tr }}</th><th>{{ 'Category' | tr }}</th><th>{{ 'Transaction impact' | tr }}</th><th>{{ 'Detected' | tr }}</th><th>{{ 'Status' | tr }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('ui.csp_detail', csp_id=r.csp_id) }}"><strong>{{ r.csp_id }}</strong></a>{% if r.csp_name %}<div class="note">{{ r.csp_name }}</div>{% endif %}{% if r.lho %}<div class="note">LHO {{ r.lho }}</div>{% endif %}</td>
+        <td class="note">{{ r.terminal_id or '-' }}</td>
+        <td>{{ devices.get(r.device, r.device) | tr }}{% if r.device_serial %}<div class="note">S/N {{ r.device_serial }}</div>{% endif %}</td>
+        <td><details><summary><strong>{{ r.title | tr }}</strong></summary>
+          {% if r.symptom %}<p class="note" style="margin:6px 0">{{ r.symptom | tr }}</p>{% endif %}
+          <p style="margin:6px 0"><strong>{{ 'Probable root cause' | tr }}:</strong> {{ r.root_cause | tr }} <span class="note">({{ 'confidence' | tr }}: {{ r.confidence | tr }})</span></p>
+          {% if r.evidence %}<div class="note"><strong>{{ 'Evidence / error code' | tr }}:</strong><ul>{% for e in r.evidence %}<li>{{ e | tr }}</li>{% endfor %}</ul></div>{% endif %}
+          {% if r.actions %}<div class="note"><strong>{{ 'Recommended action' | tr }}:</strong><ol>{% for a in r.actions %}<li>{{ a | tr }}</li>{% endfor %}</ol></div>{% endif %}
+          <div class="note">{{ 'Code' | tr }} {{ r.code }} &middot; {{ 'seen' | tr }} {{ r.occurrences }}&times;</div>
+        </details></td>
+        <td><span class="sev sev-{{ r.severity }}">{{ r.severity | tr }}</span></td>
+        <td class="note">{{ (r.category or '-') | tr }}</td>
+        <td class="note">{{ (r.impact or 'unknown') | tr }}</td>
+        <td class="note">{{ r.first_seen | relative_time }}</td>
+        <td>{% if r.status == 'OPEN' %}<span class="badge badge-red"><span class="dot"></span>{{ 'Open' | tr }}</span>{% else %}<span class="badge badge-green"><span class="dot"></span>{{ 'Resolved' | tr }}</span><div class="note">{{ r.resolved_at | relative_time }}</div>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="note">{{ 'No issues match these filters.' | tr }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if total > rows|length %}<p class="note" style="padding:8px 14px">{{ rows|length }} / {{ total }} &middot; {{ 'Narrow the filters to see the rest.' | tr }}</p>{% endif %}
+</div>
+
+{% if past_alerts %}
+<div class="panel"><h2 style="font-size:1.05rem">{{ 'Earlier fleet-wide alerts' | tr }}</h2>
+  <ul>{% for a in past_alerts %}<li>{{ a.title | tr }} <span class="note">&middot; {{ a.first_detected | relative_time }} &rarr; {{ 'resolved' | tr }} {{ a.resolved_at | relative_time }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="panel" id="settings">
+  <h2 style="font-size:1.05rem">{{ 'Detection settings' | tr }}</h2>
+  {% if is_admin() %}<form method="post" action="{{ url_for('ui.issues_settings') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+  <table><tbody>
+  {% for key, d in setting_defs.items() %}<tr><td><label for="s-{{ key }}">{{ d[3] | tr }}</label><div class="note">{{ d[4] | tr }}</div></td>
+    <td>{% if is_admin() %}<input id="s-{{ key }}" name="{{ key }}" type="number" min="{{ d[1] }}" max="{{ d[2] }}" value="{{ settings[key] }}" style="width:90px">{% else %}{{ settings[key] }}{% endif %}</td></tr>{% endfor %}
+  {% for key, d in text_setting_defs.items() %}<tr><td><label for="s-{{ key }}">{{ d[1] | tr }}</label><div class="note">{{ d[2] | tr }}</div></td>
+    <td>{% if is_admin() %}<input id="s-{{ key }}" name="{{ key }}" value="{{ settings[key] }}" maxlength="20" style="width:90px">{% else %}{{ settings[key] or '-' }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if is_admin() %}<button class="btn btn-primary btn-sm" type="submit">{{ 'Save' | tr }}</button></form>{% endif %}
+</div>
+
+<div class="panel" id="registry">
+  <h2 style="font-size:1.05rem">{{ 'Terminal registry (LHO mapping)' | tr }}</h2>
+  <p class="note">{{ 'Terminal ID, mapped passbook printer serial number and LHO for each CSP. Used read-only to check that the connected printer is the one mapped to the terminal. Nothing is ever written back to the LHO.' | tr }}
+    <strong>{{ reg_count }}</strong> {{ 'CSPs loaded.' | tr }} {% if reg_count %}<a href="{{ url_for('ui.issues_page', show_registry=1) }}#registry">{{ 'Show' | tr }}</a>{% endif %}</p>
+  {% if is_admin() %}
+  <form method="post" action="{{ url_for('ui.issues_registry') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="note">{{ 'CSV with a header row:' | tr }} <code>csp_id,terminal_id,printer_serial,lho</code> {{ '(an empty cell keeps the stored value).' | tr }}</p>
+    <input type="file" name="file" accept=".csv,text/csv"> <button class="btn btn-primary btn-sm" type="submit">{{ 'Import' | tr }}</button>
+  </form>{% endif %}
+  {% if reg_rows %}<table><thead><tr><th>CSP</th><th>{{ 'Terminal ID' | tr }}</th><th>{{ 'Printer S/N' | tr }}</th><th>LHO</th><th>{{ 'Updated' | tr }}</th></tr></thead><tbody>
+    {% for r in reg_rows %}<tr><td>{{ r.csp_id }}</td><td>{{ r.terminal_id or '-' }}</td><td>{{ r.printer_serial or '-' }}</td><td>{{ r.lho or '-' }}</td><td class="note">{{ r.updated_at | relative_time }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+</div>
+{% endblock %}

@@ -17,6 +17,7 @@ import routes_campaigns  # noqa: F401  (adds the Email Campaigns pages and JSON 
 import routes_users  # noqa: F401  (Users screen + change-password screen)
 import routes_learning  # noqa: F401  (diagnosis outcomes page and the "was this right?" answers)
 import routes_ai  # noqa: F401  (AI drafting assistant endpoints and the AI quality pages)
+import routes_issues  # noqa: F401  (fleet-wide Issues page, outage alerts, detection settings, terminal registry)
 from campaign_public import public_bp
 from growth_platform import growth_bp  # the CSP Growth Platform (device sales drip, order page, orders) at /growth
 from security import get_csrf_token, verify_csrf
@@ -116,6 +117,16 @@ def create_app() -> Flask:
         return None
     app.jinja_env.globals["brand_logo"] = brand_logo
     app.jinja_env.globals["has_endpoint"] = lambda name: name in app.view_functions
+
+    def open_fleet_alerts():
+        """Open fleet-wide alerts (possible Morpho outage) for the banner on every page. Never breaks a page."""
+        try:
+            import outage
+            with get_connection() as conn:
+                return outage.alerts(conn, "OPEN", limit=3)
+        except Exception:                      # noqa: BLE001
+            return []
+    app.jinja_env.globals["open_fleet_alerts"] = open_fleet_alerts
     # Hindi for the diagnosis panels (relationship managers who do not read English) - see hindi.py
     app.jinja_env.filters["tr"] = hindi.tr
     app.jinja_env.globals["ui_lang"] = hindi.current

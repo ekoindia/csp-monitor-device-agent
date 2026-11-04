@@ -605,3 +605,123 @@ EXACT.update({
     "Use both letters and numbers in the new password.": "नए पासवर्ड में अक्षर और अंक दोनों रखें।",
     "That password is too easy to guess. Please choose another.": "यह पासवर्ड आसानी से अंदाज़ा लगाने लायक है। कृपया कोई और चुनें।",
 })
+
+
+# ------------------------------------------------------------- advanced detection (Issues page, outages, printer, PeriService)
+EXACT.update({
+    # Issues page
+    "Issues": "समस्याएँ",
+    "Every device problem the agents found, across all CSPs, with its evidence and probable cause. Issues close by themselves when the next check passes.":
+        "सभी CSP पर एजेंट को मिली हर डिवाइस समस्या, उसके सबूत और संभावित कारण के साथ। अगली जाँच ठीक आने पर समस्या अपने-आप बंद हो जाती है।",
+    "Affected CSPs": "प्रभावित CSP", "Affected devices": "प्रभावित डिवाइस", "Active critical issues": "चालू गंभीर समस्याएँ",
+    "Software-related issues": "सॉफ़्टवेयर की समस्याएँ", "Hardware / configuration issues": "हार्डवेयर / सेटिंग की समस्याएँ",
+    "Possible service outages": "संभावित सर्विस बंद (आउटेज)", "Transaction-impacting issues": "लेन-देन पर असर वाली समस्याएँ",
+    "Resolved (last 7 days)": "हल हुई (पिछले 7 दिन)",
+    "Transaction impact is shown as potential: no transaction data reaches this dashboard yet, so no failure count is invented.":
+        "लेन-देन पर असर 'संभावित' दिखाया गया है: लेन-देन का डेटा अभी इस डैशबोर्ड तक नहीं आता, इसलिए फेल की कोई गिनती अंदाज़े से नहीं लिखी जाती।",
+    "Device type": "डिवाइस का प्रकार", "CSP code / terminal ID": "CSP कोड / टर्मिनल ID", "Issue category": "समस्या की श्रेणी",
+    "Severity": "गंभीरता", "Resolution status": "हल की स्थिति", "Detected from": "कब से मिली", "Detected to": "कब तक मिली",
+    "All": "सभी", "Open": "खुली", "Resolved": "हल हो गई", "resolved": "हल हुई", "Filter": "फ़िल्टर", "Clear": "साफ़ करें",
+    "Terminal ID": "टर्मिनल ID", "Device": "डिवाइस", "Issue": "समस्या", "Category": "श्रेणी", "Transaction impact": "लेन-देन पर असर",
+    "Detected": "मिली", "Status": "स्थिति", "Probable root cause": "संभावित मूल कारण", "confidence": "भरोसा",
+    "Confidence": "भरोसा", "Evidence / error code": "सबूत / एरर कोड", "Recommended action": "सुझाया गया कदम", "Code": "कोड",
+    "seen": "दिखी", "No issues match these filters.": "इन फ़िल्टर से कोई समस्या नहीं मिली।",
+    "Narrow the filters to see the rest.": "बाकी देखने के लिए फ़िल्टर कम करें।",
+    "First detected": "पहली बार मिली", "Last detected": "आखिरी बार मिली", "Details": "विवरण",
+    "Evidence and affected CSPs": "सबूत और प्रभावित CSP", "Earlier fleet-wide alerts": "पहले के पूरे फ्लीट वाले अलर्ट",
+    "Do not replace scanners at these CSPs. Tell RMs it is a Morpho-side problem; it closes by itself when the scanners report READY again.":
+        "इन CSP पर स्कैनर न बदलें। RM को बताएँ कि यह Morpho की तरफ़ की समस्या है; स्कैनर फिर से READY होने पर यह अपने-आप बंद हो जाएगा।",
+    "Passbook printer": "पासबुक प्रिंटर", "Micro-ATM": "माइक्रो-ATM", "Fingerprint scanner": "फिंगरप्रिंट स्कैनर", "GPS dongle": "GPS डोंगल",
+    "critical": "बहुत गंभीर", "high": "ज़्यादा", "medium": "मध्यम", "low": "कम",
+    "possible": "संभव", "likely": "काफ़ी संभव", "confirmed": "पक्का",
+    "potential": "संभावित", "none": "कोई नहीं", "unknown": "पता नहीं",
+    "software": "सॉफ़्टवेयर", "hardware": "हार्डवेयर", "configuration": "सेटिंग", "consumable": "कागज़ / रिबन",
+    "mapping": "मैपिंग", "connectivity": "कनेक्शन", "outage": "सर्विस बंद", "connection": "कनेक्शन", "driver": "ड्राइवर",
+    "Detection settings": "पहचान की सेटिंग", "Save": "सेव करें",
+    "Terminal registry (LHO mapping)": "टर्मिनल रजिस्ट्री (LHO मैपिंग)", "CSPs loaded.": "CSP लोड हैं।", "Show": "दिखाएँ",
+    "Printer S/N": "प्रिंटर सीरियल नंबर", "Updated": "अपडेट हुआ", "Import": "इम्पोर्ट करें",
+    # Morpho outage / RD
+    "Fingerprint scanner NOT READY - part of a possible Morpho service outage":
+        "फिंगरप्रिंट स्कैनर NOT READY - Morpho सर्विस के संभावित बंद होने का हिस्सा",
+    "The scanner's RD service reports NOT READY, so Aadhaar (AePS / eKYC) authentication may fail.":
+        "स्कैनर की RD सर्विस NOT READY बता रही है, इसलिए आधार (AePS / eKYC) ऑथेंटिकेशन फेल हो सकता है।",
+    "Do NOT replace or re-install the scanner: other CSPs have the same problem right now.":
+        "स्कैनर न बदलें, न दोबारा इंस्टॉल करें: अभी दूसरे CSP पर भी यही समस्या है।",
+    "Keep the PC connected to the internet; the RD service usually becomes READY by itself once Morpho's service is back.":
+        "PC को इंटरनेट से जुड़ा रखें; Morpho की सर्विस वापस आते ही RD सर्विस आमतौर पर अपने-आप READY हो जाती है।",
+    "If it is still NOT READY after the outage alert closes, restart the Morpho RD service.":
+        "आउटेज अलर्ट बंद होने के बाद भी NOT READY रहे, तो Morpho RD सर्विस को रीस्टार्ट करें।",
+    "Fingerprint scanner NOT READY (only this CSP)": "फिंगरप्रिंट स्कैनर NOT READY (सिर्फ़ इस CSP पर)",
+    "Other Morpho scanners are working, so this is a problem at this CSP: the RD service, its registration / certificate, the scanner, or this PC's internet access to Morpho.":
+        "बाकी Morpho स्कैनर चल रहे हैं, इसलिए समस्या इसी CSP पर है: RD सर्विस, उसका रजिस्ट्रेशन / सर्टिफिकेट, स्कैनर, या इस PC का Morpho तक इंटरनेट।",
+    "No fleet-wide Morpho outage is open": "पूरे फ्लीट में Morpho का कोई आउटेज खुला नहीं है",
+    "Unplug the scanner, wait 10 seconds and plug it into a USB port directly on the PC.":
+        "स्कैनर निकालें, 10 सेकंड रुकें और सीधे PC के USB पोर्ट में लगाएँ।",
+    "Restart the Morpho RD service (services.msc) or restart the PC.": "Morpho RD सर्विस (services.msc) या PC को रीस्टार्ट करें।",
+    "Check this PC can open websites (the RD service needs the internet).": "देखें कि इस PC पर वेबसाइट खुल रही हैं (RD सर्विस को इंटरनेट चाहिए)।",
+    "If it stays NOT READY, contact Morpho support: the scanner's RD registration may need renewal.":
+        "अगर NOT READY ही रहे, तो Morpho सपोर्ट से बात करें: स्कैनर का RD रजिस्ट्रेशन रिन्यू करना पड़ सकता है।",
+    "Every counted agent was online and reported the scanner as connected (so not an internet or cable problem)":
+        "गिने गए सभी एजेंट ऑनलाइन थे और स्कैनर जुड़ा हुआ बता रहे थे (इसलिए इंटरनेट या केबल की समस्या नहीं)",
+    # passbook printer
+    "Passbook Printer Error - PRT paper not present": "पासबुक प्रिंटर एरर - PRT पेपर मौजूद नहीं",
+    "A passbook print is waiting, and the printer reports that no passbook / paper is inserted.":
+        "एक पासबुक प्रिंट रुका हुआ है, और प्रिंटर बता रहा है कि कोई पासबुक / पेपर अंदर नहीं है।",
+    "Insert the passbook fully into the printer's slot (open page face up, as the banking application asks).":
+        "पासबुक को प्रिंटर के स्लॉट में पूरा डालें (खुला पेज ऊपर की तरफ़, जैसा बैंकिंग ऐप्लिकेशन कहे)।",
+    "If a passbook is already inserted, take it out and insert it again straight.": "अगर पासबुक पहले से अंदर है, तो निकालकर सीधा दोबारा डालें।",
+    "No passbook is inserted in the printer right now (normal while no passbook is being printed).":
+        "अभी प्रिंटर में कोई पासबुक नहीं है (जब कोई पासबुक प्रिंट नहीं हो रही, तब यह सामान्य है)।",
+    "Passbook Printer Hardware/Configuration Issue - PR2 setting error detected. Epson support intervention may be required.":
+        "पासबुक प्रिंटर हार्डवेयर/सेटिंग समस्या - PR2 सेटिंग में गड़बड़ी मिली। Epson सपोर्ट की ज़रूरत पड़ सकती है।",
+    "Call the Epson service engineer to set the printer's emulation to PR2 (do not change printer settings yourself).":
+        "प्रिंटर का इम्यूलेशन PR2 पर सेट करवाने के लिए Epson सर्विस इंजीनियर को बुलाएँ (प्रिंटर की सेटिंग खुद न बदलें)।",
+    "Epson Software Issue - Required Epson component is not running. Barcode printing may be affected.":
+        "Epson सॉफ़्टवेयर समस्या - ज़रूरी Epson कंपोनेंट नहीं चल रहा। बारकोड प्रिंटिंग पर असर हो सकता है।",
+    "Passbook printer mapping could not be verified": "पासबुक प्रिंटर की मैपिंग जाँची नहीं जा सकी",
+    "Passbook printer serial number could not be read": "पासबुक प्रिंटर का सीरियल नंबर पढ़ा नहीं जा सका",
+    "Passbook Printer Mapping Mismatch - detected printer serial number does not match the registered LHO mapping":
+        "पासबुक प्रिंटर मैपिंग मेल नहीं खाती - जुड़े प्रिंटर का सीरियल नंबर LHO में दर्ज मैपिंग से अलग है",
+    "Do not change the LHO mapping from the CSP; ask the LHO / support team to correct it.":
+        "CSP की तरफ़ से LHO मैपिंग न बदलें; LHO / सपोर्ट टीम से सही करवाएँ।",
+    "This closes by itself once the mapping and the connected printer agree.": "मैपिंग और जुड़ा प्रिंटर मेल खाते ही यह अपने-आप बंद हो जाएगा।",
+    # PeriService
+    "Micro-ATM Transaction Failure - Possible PeriService compatibility issue detected":
+        "माइक्रो-ATM लेन-देन फेल - PeriService की संभावित कम्पैटिबिलिटी समस्या मिली",
+    "Micro-ATM transactions can fail with an older PeriService (compatibility problem).":
+        "पुरानी PeriService के साथ माइक्रो-ATM लेन-देन फेल हो सकते हैं (कम्पैटिबिलिटी समस्या)।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"Possible Morpho Service Outage - (\d+) scanners across (\d+) CSP locations became NOT READY within (\d+) minutes?",
+     "संभावित Morpho सर्विस आउटेज - {} स्कैनर, {} CSP पर, {} मिनट के अंदर NOT READY हो गए"),
+    (r"Micro-ATM PeriService Outdated - Installed version: (.+) \| Required version: (.+)",
+     "माइक्रो-ATM PeriService पुरानी है - इंस्टॉल वर्ज़न: {} | ज़रूरी वर्ज़न: {}"),
+    (r"Passbook Printer Mapping Missing - Printer S/N (.+) is not mapped to Terminal ID (.+)",
+     "पासबुक प्रिंटर मैपिंग नहीं है - प्रिंटर S/N {} टर्मिनल ID {} से मैप नहीं है"),
+    (r"Passbook printer S/N (.+) is registered to another terminal \((.+)\)",
+     "पासबुक प्रिंटर S/N {} किसी दूसरे टर्मिनल ({}) पर दर्ज है"),
+    (r"Passbook printer (.+) setting issue - Windows driver is not (.+)",
+     "पासबुक प्रिंटर {} सेटिंग समस्या - Windows ड्राइवर {} नहीं है"),
+    (r"Passbook prints failed (\d+) times in 24 h - cause not identified",
+     "24 घंटे में पासबुक प्रिंट {} बार फेल हुए - कारण पता नहीं चला"),
+    (r"RD service NOT READY since (.+) \(UTC\), READY before that", "RD सर्विस {} (UTC) से NOT READY है, उससे पहले READY थी"),
+    (r"RD service NOT READY since (.+) \(UTC\)", "RD सर्विस {} (UTC) से NOT READY है"),
+    (r"Still NOT READY now: (\d+) of the (\d+) affected scanners", "अभी भी NOT READY: {} (कुल {} प्रभावित स्कैनर में से)"),
+]]
+
+EXACT.update({
+    "Many Morpho RD services switched from READY to NOT READY at about the same time while their PCs were online and the scanners connected. That pattern points to the Morpho / IDEMIA online service (device management / key server) or the network path to it, not to the scanners. Not verified against Morpho's servers: no status endpoint is available, so this is a possible outage.":
+        "कई Morpho RD सर्विस लगभग एक ही समय पर READY से NOT READY हो गईं, जबकि उनके PC ऑनलाइन थे और स्कैनर जुड़े हुए थे। "
+        "ऐसा होना Morpho / IDEMIA की ऑनलाइन सर्विस (डिवाइस मैनेजमेंट / की सर्वर) या उस तक के नेटवर्क की समस्या दिखाता है, स्कैनर की नहीं। "
+        "Morpho के सर्वर से पक्का नहीं किया गया (कोई स्टेटस पेज उपलब्ध नहीं), इसलिए यह संभावित आउटेज है।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"(\d+) of (\d+) monitored Morpho scanners \(([\d.]+)%\) went READY -> NOT READY in the last (\d+) minutes",
+     "{1} में से {0} Morpho स्कैनर ({2}%) पिछले {3} मिनट में READY से NOT READY हुए"),
+    (r"First change (.+), last change (.+) \(UTC\)", "पहला बदलाव {}, आखिरी बदलाव {} (UTC)"),
+    (r"LHOs affected: (.+)", "प्रभावित LHO: {}"),
+    (r"(\d+) other CSP\(s\) went NOT READY and then stopped reporting - not counted \(internet or PC problem\)",
+     "{} और CSP NOT READY होकर रिपोर्ट भेजना बंद कर गए - गिने नहीं गए (इंटरनेट या PC की समस्या)"),
+    (r"Thresholds: at least (\d+) scanners and (\d+)% of monitored scanners within (\d+) minutes",
+     "सीमा: कम से कम {} स्कैनर और निगरानी वाले स्कैनरों के {}%, {} मिनट के अंदर"),
+]]

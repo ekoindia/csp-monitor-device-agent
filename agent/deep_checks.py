@@ -126,7 +126,9 @@ def _rd_name(service: dict) -> str:
 
 
 def apply_biometric_rd_check(bio: dict) -> dict:
-    """Verdict (see _rd_verdict) plus the raw RD answers, for the diagnosis."""
+    """Verdict (see _rd_verdict) plus the raw RD answers, for the diagnosis, plus `rd_state` (READY / NOT_READY /
+    NO_ANSWER) for the server's fleet-wide Morpho outage detection. rd_state is a FACT reported upward; it never
+    changes this device's own verdict."""
     out = _rd_verdict(bio)
     if not (bio.get("configured") and bio.get("present") and not bio.get("ok")):
         try:
@@ -136,6 +138,9 @@ def apply_biometric_rd_check(bio: dict) -> dict:
         if services is not None:
             out = dict(out)
             out["rd"] = [{"status": x.get("status"), "info": x.get("info"), "port": x.get("port")} for x in services]
+            if out.get("present"):
+                out["rd_state"] = ("READY" if any(s.get("status") == "READY" for s in services)
+                                   else "NOT_READY" if services else "NO_ANSWER")
     return out
 
 

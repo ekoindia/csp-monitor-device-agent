@@ -105,7 +105,11 @@ class Stored(RouteTestCase):
 
     def test_the_initial_requirements_come_from_the_supplied_package(self):
         rows = {r["key"]: r["min_version"] for r in self.q("SELECT key, min_version FROM software_requirements")}
-        self.assertEqual(rows, {"llt": "5.2.4", "usb_drivers": "3.12", "gps_driver": "3.8.2023.2", "morpho_rd": "5.0.0.10"})
+        self.assertEqual(rows, {"llt": "5.2.4", "usb_drivers": "3.12", "gps_driver": "3.8.2023.2", "morpho_rd": "5.0.0.10",
+                                "periservice": "0", "epson_driver": "0", "epson_software": "0"})
+        # versions not known yet: seeded inactive, so no CSP is judged until an administrator sets them
+        inactive = {r[0] for r in self.q("SELECT key FROM software_requirements WHERE active=0")}
+        self.assertEqual(inactive, {"periservice", "epson_driver", "epson_software"})
 
     def test_seeding_runs_once_and_never_overwrites_an_edit(self):
         with db.get_connection() as conn:

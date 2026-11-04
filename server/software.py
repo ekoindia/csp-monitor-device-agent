@@ -26,9 +26,16 @@ PROGRAMS = {
                    "source": "the driver package supplied for the GPS dongle (WCH CH340/CH341)"},
     "morpho_rd": {"name": "Morpho / IDEMIA RD Service", "device": "biometric", "kind": "fingerprint scanner software",
                   "source": "the SBI-approved Morpho / IDEMIA L1 RD Service package"},
+    "periservice": {"name": "Micro-ATM PeriService", "device": "microatm", "kind": "micro-ATM software",
+                    "source": "the approved micro-ATM PeriService package"},
+    "epson_driver": {"name": "Epson passbook printer driver", "device": "printer", "kind": "passbook printer driver",
+                     "source": "the Epson driver package approved for the passbook printer"},
+    "epson_software": {"name": "Epson printer software (status monitor / barcode)", "device": "printer",
+                       "kind": "passbook printer software", "source": "the Epson software package approved for the passbook printer"},
 }
 KNOWN = {k: v["name"] for k, v in PROGRAMS.items()}
-DEVICE_TITLES = {"microatm": "Micro-ATM software", "gps": "GPS dongle software", "biometric": "Fingerprint scanner software"}
+DEVICE_TITLES = {"microatm": "Micro-ATM software", "gps": "GPS dongle software", "biometric": "Fingerprint scanner software",
+                 "printer": "Passbook printer software"}
 # Initial values, taken from the packages supplied by SBI. Editable on the Software page.
 SEED = {
     "llt": ("5.2.4", "Initial value from the supplied Move 2500 LLT USB package. Change it when a newer version is released."),
@@ -36,7 +43,13 @@ SEED = {
     "gps_driver": ("3.8.2023.2", "Initial value from the supplied USB GPS driver package (WCH CH341SER; the zip is labelled 8.0, "
                                  "but the driver inside is version 3.8.2023.02, which is what Windows reports)."),
     "morpho_rd": ("5.0.0.10", "Initial value from the supplied SBI Morpho RD L1 Windows service package (L1RDService 5.0.0.10)."),
+    # The approved versions of these are not known yet: seeded INACTIVE, so no CSP is judged until an administrator
+    # enters the real version and ticks Active. Their installed versions are still collected and shown meanwhile.
+    "periservice": ("0", "Enter the approved PeriService version and tick Active to start flagging older versions."),
+    "epson_driver": ("0", "Enter the approved Epson driver version and tick Active."),
+    "epson_software": ("0", "Enter the approved version of the Epson component the barcode printing needs and tick Active."),
 }
+INACTIVE_UNTIL_SET = {"periservice", "epson_driver", "epson_software"}
 VERDICT_LABELS = {"ok": ("Up to date", "green"), "outdated": ("Out of date", "amber"), "missing": ("Not installed", "red"),
                   "unknown": ("Version unknown", "gray"), "not_needed": ("Not needed", "gray")}
 _VERSION = re.compile(r"\d+(?:\.\d+){0,5}")
@@ -74,7 +87,8 @@ def seed_defaults(conn):
     for key, (ver, note) in SEED.items():
         if not conn.execute("SELECT 1 FROM software_requirements WHERE key=?", (key,)).fetchone():
             conn.execute("INSERT INTO software_requirements (key, name, min_version, note, active, updated_by, updated_at) "
-                         "VALUES (?,?,?,?,1,'system',?)", (key, KNOWN[key], ver, note, _now()))
+                         "VALUES (?,?,?,?,?,'system',?)",
+                         (key, KNOWN[key], ver, note, 0 if key in INACTIVE_UNTIL_SET else 1, _now()))
 
 
 def requirements(conn):
@@ -112,7 +126,7 @@ def clean_inventory(value, device=None):
     out = []
     if not isinstance(value, list):
         return out
-    for p in value[:8]:
+    for p in value[:12]:
         if not isinstance(p, dict) or p.get("key") not in PROGRAMS:
             continue
         if device and PROGRAMS[p["key"]]["device"] != device:
@@ -188,6 +202,29 @@ def findings_for(annotated):
                             "Close the related program before installing and restart the PC afterwards.",
                             "Do not change anything in the middle of a customer's transaction."],
                 "operator_action": True, "auto_fix": None})
+            if p["key"] == "periservice":
+                # Field case: older PeriService versions are incompatible and micro-ATM transactions fail.
+                f = findings[-1]
+                f["title"] = "Micro-ATM PeriService Outdated - Installed version: %s | Required version: %s" % (
+                    p["version"], p["required"])
+                f["severity"], f["blocks"] = "high", True
+                f["symptom"] = "Micro-ATM transactions can fail with an older PeriService (compatibility problem)."
+                if p.get("crashes_7d"):
+                    findings.append({
+                        "code": "PERISERVICE_COMPAT_SUSPECTED", "state": "SOFTWARE_ISSUE", "severity": "high",
+                        "confidence": "possible", "category": "software", "blocks": True,
+                        "title": "Micro-ATM Transaction Failure - Possible PeriService compatibility issue detected",
+                        "symptom": "The outdated PeriService also stopped unexpectedly on this PC, so micro-ATM "
+                                   "transactions are likely to fail.",
+                        "root_cause": "An outdated PeriService that also crashes points to the known compatibility problem "
+                                      "of older versions. Not confirmed against transaction records (none reach the server).",
+                        "evidence": ["Installed version: %s, required: %s" % (p["version"], p["required"]),
+                                     "PeriService crashed %d time(s) in 7 days, %d in the last 24 h" % (
+                                         p.get("crashes_7d", 0), p.get("crashes_24h", 0))],
+                        "actions": ["Install the approved PeriService version (with the CSP's permission, outside a "
+                                    "transaction), then restart the PC.",
+                                    "Do not repeat a payment that failed: check its status first."],
+                        "operator_action": True, "auto_fix": None})
     return findings
 
 
@@ -200,7 +237,7 @@ def fleet(conn):
     names = {r["csp_id"]: r["name"] for r in conn.execute("SELECT csp_id, name FROM csps").fetchall()}
     per_csp = {}
     for r in conn.execute("SELECT csp_id, device, detail_json, updated_at FROM device_diagnosis "
-                          "WHERE device IN ('microatm','gps','biometric')").fetchall():
+                          "WHERE device IN ('microatm','gps','biometric','printer')").fetchall():
         try:
             inv = clean_inventory((json.loads(r["detail_json"] or "{}") or {}).get("software"), r["device"])
         except ValueError:

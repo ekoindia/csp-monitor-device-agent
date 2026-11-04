@@ -106,9 +106,10 @@ _SYSTEM_PATH = re.compile(r"\\windows\\system32\\|\\windows\\syswow64\\|\\window
 SERVICE_KEYWORDS = {
     "biometric": ("rdservice", "rd service", "rd_service", "mantra", "morpho", "idemia", "secugen",
                   "startek", "evolute", "tatvik", "aratek", "bioenable", "precision biometric", "fingerprint"),
-    "microatm": ("ingenico", "ezetap", "mswipe", "verifone", "morefun", "telium", "minipos", "micro atm", "microatm", "pax "),
+    "microatm": ("ingenico", "ezetap", "mswipe", "verifone", "morefun", "telium", "minipos", "micro atm", "microatm", "pax ",
+                 "periservice", "peri service", "peri_service"),
     "gps": ("gps", "gnss", "u-blox", "ublox"),
-    "printer": (),
+    "printer": ("epson",),          # only used when the passbook printer itself is an Epson (see _device_rules)
 }
 LABEL = {"printer": "passbook printer", "microatm": "micro-ATM",
          "biometric": "fingerprint scanner", "gps": "GPS dongle"}
@@ -119,7 +120,10 @@ NOT_CHECKED = {
     "microatm": ["A transaction-level self-test of the micro-ATM (needs the vendor's SDK or diagnostic tool; "
                  "a live financial transaction is never used as a test)",
                  "Device error codes and logs held by the vendor's software (vendor-specific, not exposed to the agent)"],
-    "printer": ["Print quality or alignment on the passbook (only a once-a-day test page is sent)"],
+    "printer": ["Print quality or alignment on the passbook (only a once-a-day test page is sent)",
+                "The printer's own emulation (PR2) setting inside the printer: Windows does not expose it, so only the "
+                "Windows driver is checked (querying the printer directly could disturb a live passbook print)",
+                "Whether a failed print was a barcode print (needs the banking application's own logs)"],
     "gps": ["Location accuracy / satellite fix quality as used by the CSP application",
             "How the CSP application uses the GPS dongle (not known to the agent)"],
 }
@@ -398,11 +402,27 @@ def collect_printers():
 
 
 def collect_jobs():
-    data = _ps("$j=@(Get-CimInstance Win32_PrintJob | Select-Object Name,JobStatus,Status,TimeSubmitted); "
+    data = _ps("$j=@(Get-CimInstance Win32_PrintJob | Select-Object Name,JobStatus,Status,StatusMask,TimeSubmitted); "
                "if($j.Count -eq 0){'[]'}else{$j | ConvertTo-Json -Compress}")
     if data is None:
         return None
     return [j for j in dh._as_list(data) if isinstance(j, dict)]       # [] = no jobs (valid)
+
+
+def collect_print_errors():
+    """Windows print-failure / warning events of the last 24 h (Microsoft-Windows-PrintService/Admin, enabled by default).
+    [] = none; None = the log could not be read."""
+    script = (
+        "$s=(Get-Date).AddHours(-24);"
+        "$a=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-PrintService/Admin';StartTime=$s;Level=1,2,3} "
+        "-MaxEvents 200 -ErrorAction SilentlyContinue | ForEach-Object { $m=($_.Message -replace '[\r\n]+',' '); "
+        "[pscustomobject]@{I=$_.Id;T=$_.TimeCreated.ToString('o');M=$m.Substring(0,[Math]::Min(400,$m.Length))} });"
+        "if($a.Count -eq 0){'[]'}else{$a | ConvertTo-Json -Compress}")
+    data = _ps(script, 45)
+    if data is None:
+        return None
+    return [{"id": e.get("I"), "t": _parse_time(e.get("T")), "msg": str(e.get("M") or "")}
+            for e in dh._as_list(data) if isinstance(e, dict)]
 
 
 # Vendor software that drives the devices. Read-only inventory: is it installed, which version, is it open, did Windows record it
@@ -430,6 +450,20 @@ WATCHED_SOFTWARE = (
     {"key": "morpho_rd", "device": "biometric", "name": "Morpho / IDEMIA RD Service", "process": "", "image": "",
      "paths": (), "sysfiles": (), "service": r"IDEMIA|Morpho|L1.?RD", "uninstall": r"IDEMIA.*RD|Morpho.*RD|L1.?RD.?Service",
      "pnp_maker": "", "tokens": ("morpho", "idemia", "sagem", "mso"), "vids": ("079B",)},
+    # Micro-ATM PeriService: judged against the approved version set on the server (Software page). Expected on any PC
+    # with a micro-ATM attached, whatever its make. Its service stops/crashes are caught by the service rules
+    # (SERVICE_KEYWORDS) and its program crashes by the Application log.
+    {"key": "periservice", "device": "microatm", "name": "Micro-ATM PeriService", "process": "PeriService",
+     "image": "PeriService.exe", "paths": (), "sysfiles": (), "service": r"Peri.?Service", "uninstall": r"Peri.?Service",
+     "pnp_maker": "", "inf_provider": "", "tokens": (), "vids": (), "any_device": True},
+    # Epson passbook printers (PLQ series): the driver package and Epson's own software (status monitor / barcode).
+    {"key": "epson_driver", "device": "printer", "name": "Epson passbook printer driver", "process": "", "image": "",
+     "paths": (), "sysfiles": (), "service": "", "uninstall": r"EPSON.*(PLQ|Passbook)", "pnp_maker": "",
+     "inf_provider": "", "tokens": ("epson", "plq"), "vids": ("04B8",)},
+    {"key": "epson_software", "device": "printer", "name": "Epson printer software (status monitor / barcode)",
+     "process": "", "image": "", "paths": (), "sysfiles": (), "service": r"EPSON.*(Status|Monitor|PLQ|Passbook|Barcode)",
+     "uninstall": r"EPSON.*(Status Monitor|Barcode|PLQ.*Utility|Passbook)", "pnp_maker": "", "inf_provider": "",
+     "tokens": ("epson", "plq"), "vids": ("04B8",)},
 )
 MICROATM_SOFTWARE = tuple(s for s in WATCHED_SOFTWARE if s["device"] == "microatm")      # kept for the micro-ATM crash watch
 SOFTWARE_BY_KEY = {s["key"]: s for s in WATCHED_SOFTWARE}
@@ -458,7 +492,7 @@ def _software_script(sw):
             and _REGEX_OK.fullmatch(unins) and _REGEX_OK.fullmatch(svc)
             and all(_PATH_OK.fullmatch(p) for p in paths + sysfiles)):
         return None
-    parts = ["$inst=$false;$ver='';$src='';$svcrun=$null;"]
+    parts = ["$inst=$false;$ver='';$src='';$svcrun=$null;$svcstate='';"]
     if sysfiles:                                    # driver files first: their version is clean (e.g. 3.8.2023.2)
         parts.append("foreach($rel in '" + ";".join(sysfiles) + "'.Split(';')) { $f=Join-Path $env:SystemRoot ('System32\\'+$rel); "
                      "if(Test-Path $f){ $inst=$true; if(-not $ver){$ver=[string](Get-Item $f).VersionInfo.FileVersion;$src='driver file'} } };")
@@ -473,7 +507,7 @@ def _software_script(sw):
     if svc:
         parts.append("$sv=Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | "
                      "Where-Object { $_.Name -match '" + svc + "' -or $_.DisplayName -match '" + svc + "' } | Select-Object -First 1;"
-                     "if($sv){$inst=$true;$svcrun=([string]$sv.State -eq 'Running');"
+                     "if($sv){$inst=$true;$svcrun=([string]$sv.State -eq 'Running');$svcstate=[string]$sv.State;"
                      "$m=[regex]::Match([string]$sv.PathName,'^\\s*\"?([^\"]+?\\.exe)');"
                      "if($m.Success -and -not $ver){$fv=[string](Get-Item $m.Groups[1].Value -ErrorAction SilentlyContinue).VersionInfo.FileVersion;"
                      "if($fv){$ver=$fv;$src='service program'}}};")
@@ -504,7 +538,7 @@ def _software_script(sw):
                      "Where-Object { $_.Message -like '*" + image + "*' } | ForEach-Object { [pscustomobject]@{I=$_.Id;T=$_.TimeCreated.ToString('o')} });")
     else:
         parts.append("$e=@();")
-    parts.append("[pscustomobject]@{running=(($p.Count -gt 0) -or ($svcrun -eq $true));started=@($p);installed=$inst;version=$ver;source=$src;events=@($e)} "
+    parts.append("[pscustomobject]@{running=(($p.Count -gt 0) -or ($svcrun -eq $true));started=@($p);installed=$inst;version=$ver;source=$src;events=@($e);svc=$svcstate} "
                  "| ConvertTo-Json -Compress -Depth 4")
     return "".join(parts)
 
@@ -523,6 +557,7 @@ def collect_software():
         out.append({"key": sw["key"], "name": sw["name"], "process": sw["process"], "installed": bool(data.get("installed")),
                     "version": str(data.get("version") or "")[:40], "source": str(data.get("source") or "")[:40],
                     "running": bool(data.get("running")),
+                    "service_state": str(data.get("svc") or "")[:20],
                     "started": [_parse_time(t) for t in dh._as_list(data.get("started")) if t],
                     "crashes": [{"id": e.get("I"), "t": _parse_time(e.get("T"))}
                                 for e in dh._as_list(data.get("events")) if isinstance(e, dict)]})
@@ -537,7 +572,8 @@ def collect():
             "events": lambda: _cached("events", 600, collect_events),
             "printers": lambda: _cached("printers", 30, collect_printers),
             "jobs": lambda: _cached("jobs", 30, collect_jobs),
-            "software": lambda: _cached("software", 120, collect_software)}
+            "software": lambda: _cached("software", 120, collect_software),
+            "print_errors": lambda: _cached("print_errors", 600, collect_print_errors)}
     out = {}
     threads = []
 
@@ -768,7 +804,12 @@ def _device_rules(dev, status, ctx):
     base_evidence = []
     if status.get("ok") and not cm:
         base_evidence.append(f"Windows lists the {LABEL[dev]} as connected (status {row.get('status', 'OK')}, no error code)")
-    if dev in ("biometric", "microatm"):
+    if dev == "printer":
+        # Epson services belong to the passbook printer only when it IS an Epson (not an Epson scanner or office inkjet
+        # next to a TVS passbook printer). Scanner services are never the printer's.
+        epson = "epson" in " ".join(str(x) for x in (row.get("name"), row.get("vendor"), status.get("resolved_name"))).lower()
+        svcs = [s for s in svcs if epson and "scan" not in (s["name"] + s["display"]).lower()]
+    if dev in ("biometric", "microatm", "printer"):
         findings += _service_findings(dev, svcs, ev.get("events"), hist, now, base_evidence, brand)
 
     # --- device-specific ---------------------------------------------------------------------------
@@ -846,6 +887,7 @@ def _device_rules(dev, status, ctx):
 
     if dev == "printer":
         findings += _printer_findings(status, ctx, row, notes)
+        findings += _epson_software_findings(status, ctx, findings)
 
     # --- repeated disconnects -----------------------------------------------------------------------
     flaps = hist.flaps(dev, now)
@@ -873,9 +915,32 @@ def _printer_findings(status, ctx, row, notes):
             blocks=True, auto_fix=None if tried else {"type": "start_service", "service": svc["name"], "label": "Print Spooler"},
             category="software"))
     prn = next((p for p in (ev.get("printers") or []) if str(p.get("Name")) == name), None)
+    passbook = dh.is_passbook_printer(name, (prn or {}).get("DriverName"), row.get("name"))
+    jobs_now = [j for j in (ev.get("jobs") or []) if str(j.get("Name", "")).split(",")[0].strip() == name]
+    paper_jobs = [j for j in jobs_now if _job_paper_out(j)]
+    if passbook and (paper_jobs or (prn and (prn.get("DetectedErrorState") or 0) == 4 and jobs_now)):
+        out.append(finding(
+            "PASSBOOK_PAPER_NOT_PRESENT", "printer", "DEGRADED", "Passbook Printer Error - PRT paper not present",
+            "A passbook print is waiting, and the printer reports that no passbook / paper is inserted.",
+            "The passbook was not inserted, or not far enough for the printer's paper sensor to see it. If a passbook "
+            "is inserted correctly and this stays, the paper sensor may need an Epson service engineer.",
+            "confirmed",
+            [f"{len(jobs_now)} print job(s) waiting on '{name}'"]
+            + [f"Windows job status: {j.get('JobStatus') or j.get('Status') or ''} (status bits {j.get('StatusMask')})"
+               for j in (paper_jobs or jobs_now)[:3]],
+            ["Insert the passbook fully into the printer's slot (open page face up, as the banking application asks).",
+             "If a passbook is already inserted, take it out and insert it again straight.",
+             "If the printer still says paper not present with a passbook inside, call the Epson service engineer "
+             "(paper sensor) - do not open the printer.",
+             "This closes by itself once the print goes through."],
+            blocks=True, category="consumable"))
+    elif passbook and prn and (prn.get("DetectedErrorState") or 0) == 4:
+        notes.append("No passbook is inserted in the printer right now (normal while no passbook is being printed).")
     if prn:
         es = prn.get("DetectedErrorState") or 0
-        if es in PRINTER_ERRORS:
+        if passbook and es == 4:
+            pass                                                   # handled above: "paper" on a passbook printer
+        elif es in PRINTER_ERRORS:
             state, blocks, what, steps = PRINTER_ERRORS[es]
             out.append(finding(
                 f"PRINTER_{es}", "printer", state, f"The printer {what}",
@@ -907,6 +972,7 @@ def _printer_findings(status, ctx, row, notes):
              "Cancel the stuck job(s) (Printer menu -> Cancel All Documents).",
              "If it jams again, restart the Print Spooler service."],
             blocks=True, category="software"))
+    out += _print_failure_findings(name, passbook, ev.get("print_errors"), out, notes)
     t = ctx.get("functional") or {}
     fails, days = hist.test_print_failures(now)
     if t.get("ran") and t.get("ok") is False:
@@ -932,6 +998,107 @@ def _printer_findings(status, ctx, row, notes):
                  "If it fails again on later days, the agent will gather the evidence and tell you whether it looks like a printer fault."],
                 blocks=False, category="unknown"))
     return out
+
+
+def _job_paper_out(job):
+    try:
+        bits = int(job.get("StatusMask") or 0)
+    except (TypeError, ValueError):
+        bits = 0
+    text = " ".join(str(job.get(k) or "") for k in ("JobStatus", "Status")).lower()
+    return bool(bits & 0x40) or "paper out" in text or "paperout" in text
+
+
+_PR2_TEXT = re.compile(r"\bPR\s?2\b|emulation", re.I)
+_WIN32_CODE = re.compile(r"(?:error code|code)[^0-9]{0,40}(0x[0-9A-Fa-f]+|\d+)", re.I)
+
+
+def _print_failure_findings(name, passbook, errors, so_far, notes):
+    """Windows' own print-failure events for this printer (last 24 h), told apart from causes already found."""
+    if not errors or not name:
+        return []
+    mine = [e for e in errors if name.lower() in e["msg"].lower()]
+    if not mine:
+        return []
+    codes = sorted({m.group(1) for e in mine for m in [_WIN32_CODE.search(e["msg"])] if m})
+    evidence = [f"Windows recorded {len(mine)} print failure/warning event(s) for '{name}' in the last 24 h"
+                + (f" (error codes: {', '.join(codes[:4])})" if codes else "")] + [_clip(e["msg"], 200) for e in mine[:2]]
+    pr2 = [e for e in mine if _PR2_TEXT.search(e["msg"])]
+    if pr2 and passbook:
+        return [finding(
+            "PASSBOOK_PR2_ERROR", "printer", "SOFTWARE_ISSUE",
+            "Passbook Printer Hardware/Configuration Issue - PR2 setting error detected. Epson support intervention may be required.",
+            "Windows reports passbook print failures that mention the PR2 / emulation setting.",
+            "The printer is not in the PR2 emulation the banking application expects, or the Windows queue uses a "
+            "driver of another emulation. The printer's own setting can only be changed with Epson's utility or front panel.",
+            "likely", evidence,
+            ["Call the Epson service engineer to set the printer's emulation to PR2 (do not change printer settings yourself).",
+             "Make sure the banking application prints to the PR2 printer queue.",
+             "This closes by itself once no new PR2 errors are recorded for 24 hours."],
+            blocks=True, category="configuration")]
+    if so_far:
+        notes.append(f"{len(mine)} print failure(s) recorded by Windows in the last 24 h, consistent with: {so_far[0]['title']}.")
+        return []
+    if len(mine) < 2:
+        notes.append(f"Windows recorded 1 print failure for '{name}' in the last 24 h (a single failure is not flagged).")
+        return []
+    return [finding(
+        "PRINT_FAILURES_UNEXPLAINED", "printer", "DIAGNOSIS_REQUIRED",
+        f"Passbook prints failed {len(mine)} times in 24 h - cause not identified",
+        "Windows recorded print failures for the passbook printer, but the driver, spooler, printer status and Epson "
+        "software all look normal.",
+        "Not known yet. It is not a driver, spooler or printer error state (those were checked). It can be the banking "
+        "application, a barcode / print configuration, or the printer mechanism.",
+        "possible", evidence,
+        ["Note what was being printed when it failed (for example a barcode passbook page).",
+         "Print the printer's own self-test page: if that also fails, the printer needs Epson service.",
+         "If only barcode prints fail, check the Epson software on the Software page and the banking application's settings."],
+        blocks=False, category="unknown")]
+
+
+def _epson_software_findings(status, ctx, so_far):
+    """The Epson component (status monitor / barcode) is installed as a Windows service but is not running.
+    Only when the service rules have not already reported that service as stopped (no duplicate)."""
+    if any(f["code"].startswith("SERVICE_STOPPED") for f in so_far):
+        return []
+    for p in ctx["evidence"].get("software") or []:
+        if p.get("key") != "epson_software" or not p.get("installed"):
+            continue
+        state = (p.get("service_state") or "").lower()
+        if state and state != "running":
+            f = finding(
+                "EPSON_SOFTWARE_NOT_RUNNING", "printer", "SOFTWARE_ISSUE",
+                "Epson Software Issue - Required Epson component is not running. Barcode printing may be affected.",
+                "Epson's printer software is installed, but its Windows service is not running.",
+                "The Epson service was stopped, failed to start or crashed. This is a software problem, not the printer "
+                "hardware or its driver.",
+                "likely", [f"{p['name']}: Windows service state '{p.get('service_state')}'",
+                           f"Installed version: {p.get('version') or 'unknown'}"],
+                ["Start it: Win+R -> services.msc -> find the EPSON service -> right-click -> Start.",
+                 "If it stops again, reinstall the Epson software from the approved package and restart the PC.",
+                 "This closes by itself once the service is running."],
+                blocks=False, category="software")
+            f["min_severity"] = "medium"
+            return [f]
+    return []
+
+
+def printer_facts(status, ctx):
+    """Facts the SERVER judges (serial <-> terminal mapping, required PR2 driver). Read-only, no extra Windows query."""
+    row = status.get("_row") or {}
+    name = status.get("resolved_name") or row.get("name") or ""
+    prn = next((p for p in (ctx["evidence"].get("printers") or []) if str(p.get("Name")) == name), None) or {}
+    usb = status.get("usb") or {}
+    port = str(prn.get("PortName") or "")
+    if usb.get("serial"):
+        state = "read"
+    elif port.upper().startswith(("COM", "LPT")):
+        state = "not_usb"
+    else:
+        state = usb.get("serial_state") or "unknown"
+    return {"serial": usb.get("serial") or "", "serial_state": state, "driver": str(prn.get("DriverName") or "")[:120],
+            "port": port[:60], "make": usb.get("make") or "",
+            "passbook": dh.is_passbook_printer(name, prn.get("DriverName"), row.get("name"))}
 
 
 def _software_findings(ctx):
@@ -1003,6 +1170,8 @@ def _device_text(dev, status, ctx):
 
 def _is_expected(sw, status, ctx):
     """True when the attached device is of the make this program belongs to (so its absence is a real problem)."""
+    if sw.get("any_device"):
+        return bool(status.get("present"))
     text, inst = _device_text(sw["device"], status, ctx)
     return any(t in text for t in sw["tokens"]) or any("VID_" + v in inst for v in sw["vids"])
 
@@ -1094,6 +1263,8 @@ def diagnose_device(dev, status, ctx):
             checked.append("The scanner's RD service (local status request - never a fingerprint capture)")
         if dev == "printer" and ev.get("printers") is not None:
             checked.append("The printer's own error state (paper, jam, door, offline) and its print queue")
+        if dev == "printer" and ev.get("print_errors") is not None:
+            checked.append("Windows print-failure events of the last 24 hours (PrintService log)")
         if dev == "gps":
             checked.append("Whether the dongle is sending GPS data (read-only)")
         checked.append("Disconnect history (the agent's own observations)")
@@ -1148,6 +1319,11 @@ def diagnose_device(dev, status, ctx):
             "actions_taken": hist.actions(dev)[-5:]}
     if software is not None:
         result["software"] = software
+    if dev == "printer" and present:
+        try:
+            result["facts"] = printer_facts(status, ctx)
+        except Exception:
+            pass
     return result
 
 
@@ -1158,7 +1334,8 @@ def analyze(health, cfg, functional=None, history=None, evidence=None, impact=No
     try:
         evidence = evidence if evidence is not None else collect()
     except Exception:
-        evidence = {"services": None, "drivers": None, "events": None, "printers": None, "jobs": None, "software": None}
+        evidence = {"services": None, "drivers": None, "events": None, "printers": None, "jobs": None, "software": None,
+                    "print_errors": None}
     impact = impact or impact_map.load()
     functional = functional or {}
     if functional.get("ran") and cfg is not None:

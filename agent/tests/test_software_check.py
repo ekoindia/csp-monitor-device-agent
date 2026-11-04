@@ -120,8 +120,9 @@ class Collector(unittest.TestCase):
         reply = {"running": False, "started": [], "installed": True, "version": "3.12", "source": "installed programs", "events": []}
         with mock.patch.object(dg, "_ps", return_value=reply):
             out = dg.collect_software()
-        self.assertEqual([p["key"] for p in out], ["llt", "usb_drivers", "gps_driver", "morpho_rd"])
-        self.assertEqual([p["version"] for p in out], ["3.12"] * 4)
+        self.assertEqual([p["key"] for p in out], ["llt", "usb_drivers", "gps_driver", "morpho_rd", "periservice",
+                                                    "epson_driver", "epson_software"])
+        self.assertEqual([p["version"] for p in out], ["3.12"] * 7)
 
     def test_the_driver_query_has_no_process_or_crash_part(self):
         script = dg._software_script(dg.MICROATM_SOFTWARE[1])
