@@ -525,6 +525,42 @@ def printer_usb_identity(printer_name: str, all_devices: list) -> dict:
             "vid": d.get("vid", ""), "pid": d.get("pid", ""), "make": d.get("vendor", "")}
 
 
+def _model_tokens(name: str) -> list:
+    """Model words of a device name ('EPSON PLQ-22' -> ['plq-22']): words that contain a digit."""
+    return [w for w in re.split(r"[\s|()]+", (name or "").lower()) if re.search(r"\d", w) and len(w) >= 3]
+
+
+def apply_printer_driver_check(printer: dict, windows_printer_names: list) -> dict:
+    """A passbook printer that is plugged in over USB but is NOT installed as a Windows printer (no printer driver /
+    queue): Windows lists the hardware, so it looked OK, but no application can print to it - the banking application
+    reports "passbook printer is not installed". Detection only: nothing on the PC is changed.
+
+    Not flagged: serial (COM-port) printers, which applications drive directly without a Windows printer; and the
+    case where a Windows printer of the same model exists (only the wrong entry was picked - noted, not a fault)."""
+    row = printer.get("_row") or {}
+    if not (printer.get("configured") and printer.get("present") and printer.get("ok")):
+        return printer
+    name = printer.get("resolved_name") or row.get("name") or ""
+    installed = set(windows_printer_names or [])
+    if name in installed or not row.get("vid") or row.get("class") in _COM_PORT_CLASSES:
+        return printer                           # a real Windows printer, or not a USB device entry
+    looks_like_printer = (row.get("class") in _PRINT_CLASSES or row.get("vid") == "04B8"
+                          or is_passbook_printer(name) or is_recognised(row, _KNOWN_PRINTER_BRANDS)
+                          or "printing support" in name.lower())
+    if not looks_like_printer:
+        return printer
+    out = dict(printer)
+    tokens = _model_tokens(name)
+    same_model = [w for w in installed if tokens and any(t in w.lower() for t in tokens)]
+    if same_model:
+        out["installed_as"] = same_model[0]      # driver is there; the USB entry was picked instead of the printer
+        return out
+    out.update(ok=False, driver_missing=True,
+               status="connected by USB but not installed as a Windows printer (printer driver missing) - "
+                      "applications cannot print to it")
+    return out
+
+
 # Micro-ATM models that connect and enumerate fine in Windows but can no longer
 # transact: the old Ingenico Telium 2 generation (iCT220/iCT250/iWL220...,
 # Sagem-era USB vendor 079B) shows "Alert irruption" / "Unauthorized" on its
@@ -1054,6 +1090,10 @@ def _check_impl(printer_name: str, microatm_name: str, software_process: str = "
         printer = printer_status(resolved_printer_name, printers)
     except Exception:
         printer = {"configured": False, "present": False, "ok": False, "status": "check failed"}
+    try:
+        printer = apply_printer_driver_check(dict(printer, resolved_name=resolved_printer_name), windows_printer_names)
+    except Exception:
+        pass
     try:
         microatm = microatm_status(resolved_microatm_name, usb_devices)
     except Exception:

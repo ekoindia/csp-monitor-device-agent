@@ -725,3 +725,24 @@ _PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
     (r"Thresholds: at least (\d+) scanners and (\d+)% of monitored scanners within (\d+) minutes",
      "सीमा: कम से कम {} स्कैनर और निगरानी वाले स्कैनरों के {}%, {} मिनट के अंदर"),
 ]]
+
+EXACT.update({
+    "connected by USB but not installed as a Windows printer (printer driver missing) - applications cannot print to it":
+        "USB से जुड़ा है, लेकिन Windows में प्रिंटर इंस्टॉल नहीं है (प्रिंटर ड्राइवर नहीं है) - कोई ऐप्लिकेशन इस पर प्रिंट नहीं कर सकता",
+    "Passbook printer connected but not installed in Windows (printer driver missing)":
+        "पासबुक प्रिंटर जुड़ा है लेकिन Windows में इंस्टॉल नहीं है (प्रिंटर ड्राइवर नहीं है)",
+    "The passbook printer is plugged in, but Windows has no printer installed for it, so the banking application reports that the passbook printer is not installed and nothing can be printed.":
+        "पासबुक प्रिंटर लगा हुआ है, लेकिन Windows में उसके लिए कोई प्रिंटर इंस्टॉल नहीं है, इसलिए बैंकिंग ऐप्लिकेशन बताता है कि पासबुक प्रिंटर इंस्टॉल नहीं है और कुछ भी प्रिंट नहीं हो सकता।",
+    "The printer's Windows driver is not installed, or the printer was removed from Windows. The hardware and the USB cable are working: Windows sees the device.":
+        "प्रिंटर का Windows ड्राइवर इंस्टॉल नहीं है, या प्रिंटर Windows से हटा दिया गया है। हार्डवेयर और USB केबल ठीक हैं: Windows डिवाइस को देख रहा है।",
+    "No installed Windows printer matches it (Windows printer list checked)":
+        "Windows में इंस्टॉल कोई प्रिंटर इससे मेल नहीं खाता (Windows की प्रिंटर सूची जाँची गई)",
+    "Install the passbook printer's driver (the package supplied by SBI / the vendor, PR2 if offered) with administrator rights, with the printer switched on and connected.":
+        "पासबुक प्रिंटर का ड्राइवर (SBI / वेंडर का दिया पैकेज, अगर PR2 का विकल्प हो तो PR2) एडमिन अधिकार से इंस्टॉल करें, प्रिंटर चालू और जुड़ा रखते हुए।",
+    "After installing, choose the Windows printer (the entry without '| USB') on the agent page.":
+        "इंस्टॉल करने के बाद एजेंट पेज पर Windows वाला प्रिंटर चुनें (जिसमें '| USB' न लिखा हो)।",
+    "This closes by itself once Windows has the printer installed.": "Windows में प्रिंटर इंस्टॉल होते ही यह अपने-आप बंद हो जाएगा।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"Windows sees the USB device '(.+)' \(USB (.+), status (.+)\)", "Windows को USB डिवाइस '{}' दिख रहा है (USB {}, स्थिति {})"),
+]]

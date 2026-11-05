@@ -900,6 +900,23 @@ def _printer_findings(status, ctx, row, notes):
     ev, hist, now = ctx["evidence"], ctx["history"], ctx["now"]
     name = status.get("resolved_name") or row.get("name") or ""
     out = []
+    if status.get("driver_missing"):
+        out.append(finding(
+            "PRINTER_DRIVER_NOT_INSTALLED", "printer", "DRIVER_ISSUE",
+            "Passbook printer connected but not installed in Windows (printer driver missing)",
+            "The passbook printer is plugged in, but Windows has no printer installed for it, so the banking "
+            "application reports that the passbook printer is not installed and nothing can be printed.",
+            "The printer's Windows driver is not installed, or the printer was removed from Windows. The hardware "
+            "and the USB cable are working: Windows sees the device.",
+            "confirmed",
+            [f"Windows sees the USB device '{name}' (USB {row.get('vid', '')}:{row.get('pid', '')}, status {row.get('status', 'OK')})",
+             "No installed Windows printer matches it (Windows printer list checked)"],
+            ["Install the passbook printer's driver (the package supplied by SBI / the vendor, PR2 if offered) with "
+             "administrator rights, with the printer switched on and connected.",
+             "After installing, choose the Windows printer (the entry without '| USB') on the agent page.",
+             "This closes by itself once Windows has the printer installed."],
+            blocks=True, category="driver"))
+        return out
     svc = next((s for s in (ev.get("services") or []) if s["name"].lower() == "spooler"), None)
     if svc and svc["state"].lower() != "running":
         tried = hist.recent_failed_action("printer", "start_service", svc["name"], now)

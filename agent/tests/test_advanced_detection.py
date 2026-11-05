@@ -198,3 +198,41 @@ class RdState(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrinterDriverMissing(Base):
+    USB_PLQ = dh._enrich_device("EPSON PLQ-22", {"Status": "OK", "Class": "USB",
+                                                 "InstanceId": r"USB\VID_04B8&PID_000D\ABC123"})
+
+    def picked(self, row):
+        return {"configured": True, "present": True, "ok": True, "status": "OK", "resolved_name": row["name"], "_row": row}
+
+    def test_usb_passbook_printer_with_no_windows_printer_is_a_problem(self):
+        out = dh.apply_printer_driver_check(self.picked(self.USB_PLQ), ["Microsoft Print to PDF", "HP LaserJet M1005"])
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["driver_missing"])
+        self.assertIn("not installed as a Windows printer", out["status"])
+
+    def test_the_dashboard_finding_explains_it(self):
+        st = dh.apply_printer_driver_check(self.picked(self.USB_PLQ), [])
+        d = self.run_dx(health(printer=st), evidence())["printer"]
+        f = d["findings"][0]
+        self.assertEqual((f["code"], f["state"], f["confidence"]), ("PRINTER_DRIVER_NOT_INSTALLED", "DRIVER_ISSUE", "confirmed"))
+        self.assertIn(d["severity"], ("high", "critical", "medium"))
+
+    def test_not_flagged_when_a_windows_printer_of_that_model_exists(self):
+        out = dh.apply_printer_driver_check(self.picked(self.USB_PLQ), ["EPSON PLQ-22 ESC/P2"])
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["installed_as"], "EPSON PLQ-22 ESC/P2")
+
+    def test_a_real_windows_printer_or_a_com_port_printer_is_not_flagged(self):
+        win = {"configured": True, "present": True, "ok": True, "status": "idle", "resolved_name": "EPSON PLQ-22",
+               "_row": {"name": "EPSON PLQ-22", "ok": True, "status": "idle"}}
+        self.assertTrue(dh.apply_printer_driver_check(win, ["EPSON PLQ-22"])["ok"])
+        com = dh._enrich_device("TVS MSP 250 (COM4)", {"Status": "OK", "Class": "Ports",
+                                                       "InstanceId": r"USB\VID_1A86&PID_7523\5&1"})
+        self.assertTrue(dh.apply_printer_driver_check(self.picked(com), [])["ok"])
+
+    def test_an_already_failing_printer_is_left_as_it_is(self):
+        bad = dict(self.picked(self.USB_PLQ), ok=False, status="Error")
+        self.assertEqual(dh.apply_printer_driver_check(bad, []), bad)
