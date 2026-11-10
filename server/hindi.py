@@ -690,12 +690,16 @@ EXACT.update({
         "माइक्रो-ATM लेन-देन फेल - PeriService की संभावित कम्पैटिबिलिटी समस्या मिली",
     "Micro-ATM transactions can fail with an older PeriService (compatibility problem).":
         "पुरानी PeriService के साथ माइक्रो-ATM लेन-देन फेल हो सकते हैं (कम्पैटिबिलिटी समस्या)।",
+    "Passbook printing and micro-ATM transactions can fail with an older PeriService (compatibility problem).":
+        "पुरानी PeriService के साथ पासबुक प्रिंटिंग और माइक्रो-ATM लेन-देन फेल हो सकते हैं (कम्पैटिबिलिटी समस्या)।",
 })
 _PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
     (r"Possible Morpho Service Outage - (\d+) scanners across (\d+) CSP locations became NOT READY within (\d+) minutes?",
      "संभावित Morpho सर्विस आउटेज - {} स्कैनर, {} CSP पर, {} मिनट के अंदर NOT READY हो गए"),
     (r"Micro-ATM PeriService Outdated - Installed version: (.+) \| Required version: (.+)",
      "माइक्रो-ATM PeriService पुरानी है - इंस्टॉल वर्ज़न: {} | ज़रूरी वर्ज़न: {}"),
+    (r"PeriService Outdated - Installed version: (.+) \| Required version: (.+)",
+     "PeriService पुरानी है - इंस्टॉल वर्ज़न: {} | ज़रूरी वर्ज़न: {}"),
     (r"Passbook Printer Mapping Missing - Printer S/N (.+) is not mapped to Terminal ID (.+)",
      "पासबुक प्रिंटर मैपिंग नहीं है - प्रिंटर S/N {} टर्मिनल ID {} से मैप नहीं है"),
     (r"Passbook printer S/N (.+) is registered to another terminal \((.+)\)",

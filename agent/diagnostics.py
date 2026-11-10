@@ -107,9 +107,10 @@ SERVICE_KEYWORDS = {
     "biometric": ("rdservice", "rd service", "rd_service", "mantra", "morpho", "idemia", "secugen",
                   "startek", "evolute", "tatvik", "aratek", "bioenable", "precision biometric", "fingerprint"),
     "microatm": ("ingenico", "ezetap", "mswipe", "verifone", "morefun", "telium", "minipos", "micro atm", "microatm", "pax ",
-                 "periservice", "peri service", "peri_service"),
+                 "periservice", "peri service", "peri_service", "pinpadservice", "pinpad service"),
     "gps": ("gps", "gnss", "u-blox", "ublox"),
-    "printer": ("epson",),          # only used when the passbook printer itself is an Epson (see _device_rules)
+    # Epson services only when the passbook printer itself is an Epson (see _device_rules); PeriService on any printer.
+    "printer": ("epson", "periservice", "peri service", "peri_service", "pinpadservice", "pinpad service"),
 }
 LABEL = {"printer": "passbook printer", "microatm": "micro-ATM",
          "biometric": "fingerprint scanner", "gps": "GPS dongle"}
@@ -450,22 +451,36 @@ WATCHED_SOFTWARE = (
     {"key": "morpho_rd", "device": "biometric", "name": "Morpho / IDEMIA RD Service", "process": "", "image": "",
      "paths": (), "sysfiles": (), "service": r"IDEMIA|Morpho|L1.?RD", "uninstall": r"IDEMIA.*RD|Morpho.*RD|L1.?RD.?Service",
      "pnp_maker": "", "tokens": ("morpho", "idemia", "sagem", "mso"), "vids": ("079B",)},
-    # Micro-ATM PeriService: judged against the approved version set on the server (Software page). Expected on any PC
-    # with a micro-ATM attached, whatever its make. Its service stops/crashes are caught by the service rules
-    # (SERVICE_KEYWORDS) and its program crashes by the Application log.
-    {"key": "periservice", "device": "microatm", "name": "Micro-ATM PeriService", "process": "PeriService",
-     "image": "PeriService.exe", "paths": (), "sysfiles": (), "service": r"Peri.?Service", "uninstall": r"Peri.?Service",
+    # PeriService (TCS): the service that passbook printing and micro-ATM transactions both go through, so it is carried by
+    # BOTH devices' diagnosis ("devices"). Judged against the approved version set on the server (Software page). Expected on any
+    # PC that has a passbook printer or a micro-ATM attached, whatever its make. Its service stops/crashes are caught by the
+    # service rules (SERVICE_KEYWORDS) and its program crashes by the Application log.
+    {"key": "periservice", "device": "printer", "devices": ("printer", "microatm"), "name": "PeriService", "process": "PeriService",
+     "image": "PeriService.exe", "paths": (), "sysfiles": (), "service": r"Peri.?Service|Pinpad.?Service",
+     "uninstall": r"Peri.?Service",
+     "alt_processes": ("WindowsServiceHost",),      # real PCs run it as service "PinpadService" (C:\TCSKioskPinpad\bin\WindowsServiceHost.exe)
      "pnp_maker": "", "inf_provider": "", "tokens": (), "vids": (), "any_device": True},
-    # Epson passbook printers (PLQ series): the driver package and Epson's own software (status monitor / barcode).
+    # Epson passbook printers (PLQ series). Names below were read from a real CSP PC (Nov 2026):
+    #   driver   installed-programs entry "EPSON PLQ-22CS/CSM Scanner Driver Ver.1.12d" - the version is in the NAME, its
+    #            DisplayVersion is blank (the script reads it from the name). A second entry, "...Scanner Driver DotNetWrapper",
+    #            is a different component and is deliberately not matched.
+    #   software the "Epson Puras Service" (EPuras.exe, Windows service "EpsonPuras"); the "Epson Puras Log Service" is not it.
+    # Only "plq" marks a passbook printer: Epson also makes ordinary printers (e.g. LX-310) that must not be judged here.
     {"key": "epson_driver", "device": "printer", "name": "Epson passbook printer driver", "process": "", "image": "",
-     "paths": (), "sysfiles": (), "service": "", "uninstall": r"EPSON.*(PLQ|Passbook)", "pnp_maker": "",
-     "inf_provider": "", "tokens": ("epson", "plq"), "vids": ("04B8",)},
-    {"key": "epson_software", "device": "printer", "name": "Epson printer software (status monitor / barcode)",
-     "process": "", "image": "", "paths": (), "sysfiles": (), "service": r"EPSON.*(Status|Monitor|PLQ|Passbook|Barcode)",
+     "paths": (), "sysfiles": (), "service": "", "uninstall": r"EPSON PLQ.*Scanner Driver Ver", "pnp_maker": "",
+     "inf_provider": "", "tokens": ("plq",), "vids": ()},
+    {"key": "epson_software", "device": "printer", "name": "Epson printer software (Puras service)",
+     "process": "", "image": "", "paths": (r"EPSON\EPuras\EPuras.exe",), "sysfiles": (),
+     "service": r"^EpsonPuras$|Epson Puras Service",
      "uninstall": r"EPSON.*(Status Monitor|Barcode|PLQ.*Utility|Passbook)", "pnp_maker": "", "inf_provider": "",
-     "tokens": ("epson", "plq"), "vids": ("04B8",)},
+     "tokens": ("plq",), "vids": ()},
 )
-MICROATM_SOFTWARE = tuple(s for s in WATCHED_SOFTWARE if s["device"] == "microatm")      # kept for the micro-ATM crash watch
+def sw_devices(sw):
+    """The devices whose diagnosis carries this program (one, unless the program lists several)."""
+    return tuple(sw.get("devices") or (sw["device"],))
+
+
+MICROATM_SOFTWARE = tuple(s for s in WATCHED_SOFTWARE if "microatm" in sw_devices(s))      # kept for the micro-ATM crash watch
 SOFTWARE_BY_KEY = {s["key"]: s for s in WATCHED_SOFTWARE}
 SOFTWARE_LOOKBACK_DAYS = 7
 SOFTWARE_UNSTABLE_CRASHES = 3          # crashes/hangs within the look-back = "keeps crashing"
@@ -503,7 +518,7 @@ def _software_script(sw):
     if unins:
         parts.append("$u=Get-ItemProperty " + _UNINSTALL_KEYS + " -ErrorAction SilentlyContinue | "
                      "Where-Object { $_.DisplayName -match '" + unins + "' } | Select-Object -First 1;"
-                     "if($u){$inst=$true;if(-not $ver){$ver=[string]$u.DisplayVersion;$src='installed programs'}};")
+                     "if($u){$inst=$true;if(-not $ver){$dv=[string]$u.DisplayVersion;if(-not $dv){$m0=[regex]::Match([string]$u.DisplayName,'Ver\.?\s*([0-9][0-9.]*[0-9])');if($m0.Success){$dv=$m0.Groups[1].Value}};$ver=$dv;$src='installed programs'}};")
     if svc:
         parts.append("$sv=Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | "
                      "Where-Object { $_.Name -match '" + svc + "' -or $_.DisplayName -match '" + svc + "' } | Select-Object -First 1;"
@@ -808,7 +823,14 @@ def _device_rules(dev, status, ctx):
         # Epson services belong to the passbook printer only when it IS an Epson (not an Epson scanner or office inkjet
         # next to a TVS passbook printer). Scanner services are never the printer's.
         epson = "epson" in " ".join(str(x) for x in (row.get("name"), row.get("vendor"), status.get("resolved_name"))).lower()
-        svcs = [s for s in svcs if epson and "scan" not in (s["name"] + s["display"]).lower()]
+
+        def printer_service(s):
+            hay = (s["name"] + " " + s["display"]).lower()
+            if any(k in hay for k in ("periservice", "peri service", "peri_service", "pinpadservice", "pinpad service")):
+                return True                       # PeriService: passbook printing goes through it, whatever the make
+            # Epson: never scanner services, never the "Epson Puras Log Service" (only logging, not the printer's service)
+            return epson and "scan" not in hay and "log service" not in hay
+        svcs = [s for s in svcs if printer_service(s)]
     if dev in ("biometric", "microatm", "printer"):
         findings += _service_findings(dev, svcs, ev.get("events"), hist, now, base_evidence, brand)
 
@@ -1212,7 +1234,7 @@ def _software_inventory(dev, status, ctx):
     out = []
     for p in programs:
         sw = SOFTWARE_BY_KEY.get(p.get("key"))
-        if not sw or sw["device"] != dev:
+        if not sw or dev not in sw_devices(sw):
             continue
         crashes = [c for c in p.get("crashes", []) if c.get("t")]
         last = max((c["t"] for c in crashes), default=None)

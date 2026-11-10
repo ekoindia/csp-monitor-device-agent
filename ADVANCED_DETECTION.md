@@ -123,7 +123,7 @@ Things already in place that this work reuses:
 |---|---|---|
 | Morpho outage | ≥ N scanners **and** ≥ P% of online Morpho scanners went READY → NOT READY within W minutes. Agents offline or scanners unplugged are excluded. Never-READY scanners are ignored. | fleet alert + `MORPHO_OUTAGE_SUSPECTED` per CSP |
 | Individual scanner | READY earlier, NOT READY > 30 min, no outage open | `RD_NOT_READY_INDIVIDUAL` |
-| PeriService outdated | Installed version (service program / installed programs) < approved version (Software page) | `SOFTWARE_OUTDATED_PERISERVICE`, "Micro-ATM PeriService Outdated - Installed version: X \| Required version: Y" |
+| PeriService outdated | Installed version (service program / installed programs) < approved version (Software page) | `SOFTWARE_OUTDATED_PERISERVICE`, "PeriService Outdated - Installed version: X \| Required version: Y" |
 | PeriService crash / stopped | SCM events 7031/7034, auto-start service stopped, Application crash 1000/1002 | `SERVICE_STOPPED:…`, `SERVICE_CRASHING:…`, `SOFTWARE_CRASHED` |
 | PeriService compatibility | Outdated **and** crashed in 7 days | `PERISERVICE_COMPAT_SUSPECTED` (confidence *possible*) |
 | Printer mapping | Agent's USB serial vs registry / LHO serial for the CSP's terminal ID | `PRINTER_MAPPING_MISSING`, `…_MISMATCH`, `PRINTER_REGISTERED_OTHER_TERMINAL`, `PRINTER_SERIAL_UNREADABLE`, `PRINTER_MAPPING_UNVERIFIED` (LHO down / no terminal ID: low, never "wrong") |
@@ -214,3 +214,16 @@ Things already in place that this work reuses:
 * **Serial number:**
   * It is only available for USB printers that report one.
   * The terminal ID comes from the registry import until the kiosk application's terminal-ID location is known.
+
+
+## PeriService: both devices, approved version 1.1.66
+
+* PeriService (TCS) ships in the Epson 22CS passbook printer package (MSI ProductVersion **1.1.66**) and is used by passbook
+  printing and by micro-ATM transactions, so it is now reported under **both** the passbook printer and the micro-ATM
+  (`devices` on the program in `agent/diagnostics.py` and `server/software.py`). A PC with both devices is judged once on the
+  Software page, and the finding appears on each device.
+* **1.1.66 is approved and Active.** A database that still has the old untouched "0, inactive" row is upgraded once, on the
+  next start; an administrator's own edit is never overwritten. Any PC with an older PeriService is flagged *high* and
+  *blocking*, and a PC with a printer or micro-ATM but no PeriService is reported as "not installed".
+* The two Epson driver entries stay inactive until the install names and versions of the PLQ-50CSK / PLQ-22 packages have been
+  read from a PC that has them installed. They already match both models (`epson` / `plq` tokens, USB vendor 04B8).

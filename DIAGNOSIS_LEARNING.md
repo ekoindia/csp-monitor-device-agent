@@ -16,4 +16,10 @@ diagnosis and never raises. File: `diagnostic_outcomes.json` next to the diagnos
   "Signals" are plain observations (e.g. "mostly clears by itself", "fix does not hold"); they appear only with enough evidence
   and never change a rule.
 
+**Diagnosis Outcomes page extras (read-only, server-side only, no agent change)**: filters (period, device, LHO, CSP name/code);
+click a problem code to see which PCs had it (`/diagnosis-outcomes/problem/<device>/<code>`); a "keeps repeating" list of PCs with the same
+problem 3+ times; the noisiest PCs; a time-of-day (India time) bar chart; a Passing blip / Keeps coming back / Real fault / Mixed label per
+problem once there is enough evidence; CSV downloads of the table and of the repeat list (spreadsheet formulas are neutralised). With a CSP
+or LHO filter, administrator verdicts are counted only for the PCs shown. The LHO filter needs the terminal registry to be imported.
+
 **Stage 3 (not built)**: turn signals into reviewed rule-change proposals, approved by a person and shipped as a signed update.

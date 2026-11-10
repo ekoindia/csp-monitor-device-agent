@@ -129,7 +129,7 @@ class PeriServiceVersion(unittest.TestCase):
     def test_outdated_periservice_is_reported_with_both_versions(self):
         req = {"periservice": {"min_version": "2.1.0", "active": 1}}
         f = software.findings_for(software.annotate([self.item("2.0.5")], req))
-        self.assertEqual(f[0]["title"], "Micro-ATM PeriService Outdated - Installed version: 2.0.5 | Required version: 2.1.0")
+        self.assertEqual(f[0]["title"], "PeriService Outdated - Installed version: 2.0.5 | Required version: 2.1.0")
         self.assertEqual(f[0]["severity"], "high")
 
     def test_outdated_and_crashing_suggests_a_compatibility_problem(self):
@@ -144,6 +144,41 @@ class PeriServiceVersion(unittest.TestCase):
     def test_up_to_date_is_fine(self):
         req = {"periservice": {"min_version": "2.1.0", "active": 1}}
         self.assertEqual(software.findings_for(software.annotate([self.item("2.1.0.4")], req)), [])
+
+
+class PeriServiceBothDevices(DbCase):
+    def test_it_is_kept_for_both_the_printer_and_the_micro_atm_but_not_for_other_devices(self):
+        raw = [{"key": "periservice", "installed": True, "version": "1.1.66", "expected": True}]
+        for dev in ("printer", "microatm"):
+            self.assertEqual([p["key"] for p in software.clean_inventory(raw, dev)], ["periservice"])
+            self.assertEqual(software.clean_inventory(raw, dev)[0]["device"], dev)
+        self.assertEqual(software.clean_inventory(raw, "gps"), [])
+
+    def test_a_fresh_database_approves_1_1_66_and_judges_older_versions(self):
+        c = self.conn()
+        software.seed_defaults(c)
+        req = software.requirements(c)
+        self.assertEqual((req["periservice"]["min_version"], req["periservice"]["active"]), ("1.1.66", 1))
+        item = {"key": "periservice", "name": "PeriService", "device": "printer", "installed": True, "version": "1.1.60",
+                "expected": True, "crashes_7d": 0, "crashes_24h": 0}
+        self.assertEqual(software.annotate([item], req)[0]["verdict"], "outdated")
+        self.assertEqual(software.annotate([dict(item, version="1.1.66")], req)[0]["verdict"], "ok")
+
+    def test_an_untouched_inactive_row_from_the_earlier_release_is_upgraded_once(self):
+        c = self.conn()
+        c.execute("INSERT OR REPLACE INTO software_requirements (key, name, min_version, note, active, updated_by, updated_at) "
+                  "VALUES ('periservice','Micro-ATM PeriService','0','old',0,'system','2026-01-01')")
+        software.seed_defaults(c)
+        r = software.requirements(c)["periservice"]
+        self.assertEqual((r["min_version"], r["active"], r["name"]), ("1.1.66", 1, "PeriService"))
+
+    def test_an_administrators_own_choice_is_never_overwritten(self):
+        c = self.conn()
+        c.execute("INSERT OR REPLACE INTO software_requirements (key, name, min_version, note, active, updated_by, updated_at) "
+                  "VALUES ('periservice','PeriService','1.2.0','mine',1,'nischay','2026-02-01')")
+        software.seed_defaults(c)
+        r = software.requirements(c)["periservice"]
+        self.assertEqual((r["min_version"], r["updated_by"]), ("1.2.0", "nischay"))
 
 
 FACTS = {"serial": "L5HF012345", "serial_state": "read", "driver": "Olivetti PR2", "port": "USB001", "passbook": True}

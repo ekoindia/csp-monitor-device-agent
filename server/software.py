@@ -26,13 +26,16 @@ PROGRAMS = {
                    "source": "the driver package supplied for the GPS dongle (WCH CH340/CH341)"},
     "morpho_rd": {"name": "Morpho / IDEMIA RD Service", "device": "biometric", "kind": "fingerprint scanner software",
                   "source": "the SBI-approved Morpho / IDEMIA L1 RD Service package"},
-    "periservice": {"name": "Micro-ATM PeriService", "device": "microatm", "kind": "micro-ATM software",
-                    "source": "the approved micro-ATM PeriService package"},
+    # Carried by both the passbook printer's and the micro-ATM's diagnosis (passbook printing and micro-ATM transactions both use it).
+    "periservice": {"name": "PeriService", "device": "printer", "devices": ("printer", "microatm"),
+                    "kind": "passbook printing / micro-ATM service", "source": "the approved PeriService package (TCS)"},
     "epson_driver": {"name": "Epson passbook printer driver", "device": "printer", "kind": "passbook printer driver",
                      "source": "the Epson driver package approved for the passbook printer"},
-    "epson_software": {"name": "Epson printer software (status monitor / barcode)", "device": "printer",
+    "epson_software": {"name": "Epson printer software (Puras service)", "device": "printer",
                        "kind": "passbook printer software", "source": "the Epson software package approved for the passbook printer"},
 }
+for _p in PROGRAMS.values():
+    _p.setdefault("devices", (_p["device"],))
 KNOWN = {k: v["name"] for k, v in PROGRAMS.items()}
 DEVICE_TITLES = {"microatm": "Micro-ATM software", "gps": "GPS dongle software", "biometric": "Fingerprint scanner software",
                  "printer": "Passbook printer software"}
@@ -45,11 +48,14 @@ SEED = {
     "morpho_rd": ("5.0.0.10", "Initial value from the supplied SBI Morpho RD L1 Windows service package (L1RDService 5.0.0.10)."),
     # The approved versions of these are not known yet: seeded INACTIVE, so no CSP is judged until an administrator
     # enters the real version and ticks Active. Their installed versions are still collected and shown meanwhile.
-    "periservice": ("0", "Enter the approved PeriService version and tick Active to start flagging older versions."),
-    "epson_driver": ("0", "Enter the approved Epson driver version and tick Active."),
+    "periservice": ("1.1.66", "Approved: PeriService 1.1.66 (TCS), from the supplied Epson 22CS passbook printer package (MSI ProductVersion 1.1.66)."),
+    "epson_driver": ("1.12", "Approved: PLQ-22CS/CSM Scanner Driver 1.12 (both the PLQ-50CSK and the 22CS packages; Windows lists it as Ver.1.12d, the letter is ignored)."),
     "epson_software": ("0", "Enter the approved version of the Epson component the barcode printing needs and tick Active."),
 }
-INACTIVE_UNTIL_SET = {"periservice", "epson_driver", "epson_software"}
+INACTIVE_UNTIL_SET = {"epson_software"}
+# Rows an earlier release seeded as "0, inactive" and nobody has touched since are moved to the approved value ONCE.
+# An administrator's own edit (updated_by is a person, or a version other than 0) is never overwritten.
+UPGRADE_UNTOUCHED = {"periservice", "epson_driver"}
 VERDICT_LABELS = {"ok": ("Up to date", "green"), "outdated": ("Out of date", "amber"), "missing": ("Not installed", "red"),
                   "unknown": ("Version unknown", "gray"), "not_needed": ("Not needed", "gray")}
 _VERSION = re.compile(r"\d+(?:\.\d+){0,5}")
@@ -89,6 +95,9 @@ def seed_defaults(conn):
             conn.execute("INSERT INTO software_requirements (key, name, min_version, note, active, updated_by, updated_at) "
                          "VALUES (?,?,?,?,?,'system',?)",
                          (key, KNOWN[key], ver, note, 0 if key in INACTIVE_UNTIL_SET else 1, _now()))
+        elif key in UPGRADE_UNTOUCHED:
+            conn.execute("UPDATE software_requirements SET name=?, min_version=?, note=?, active=1, updated_by='system', updated_at=? "
+                         "WHERE key=? AND updated_by='system' AND min_version='0' AND active=0", (KNOWN[key], ver, note, _now(), key))
 
 
 def requirements(conn):
@@ -129,7 +138,7 @@ def clean_inventory(value, device=None):
     for p in value[:12]:
         if not isinstance(p, dict) or p.get("key") not in PROGRAMS:
             continue
-        if device and PROGRAMS[p["key"]]["device"] != device:
+        if device and device not in PROGRAMS[p["key"]]["devices"]:
             continue
 
         def n(x, k):
@@ -138,7 +147,7 @@ def clean_inventory(value, device=None):
             except (TypeError, ValueError):
                 return 0
         running = p.get("running")
-        out.append({"key": p["key"], "name": KNOWN[p["key"]], "device": PROGRAMS[p["key"]]["device"],
+        out.append({"key": p["key"], "name": KNOWN[p["key"]], "device": device or PROGRAMS[p["key"]]["device"],
                     "installed": bool(p.get("installed")),
                     "version": " ".join(str(p.get("version") or "").split())[:40],
                     "source": " ".join(str(p.get("source") or "").split())[:40],
@@ -203,12 +212,13 @@ def findings_for(annotated):
                             "Do not change anything in the middle of a customer's transaction."],
                 "operator_action": True, "auto_fix": None})
             if p["key"] == "periservice":
-                # Field case: older PeriService versions are incompatible and micro-ATM transactions fail.
+                # Field case: older PeriService versions are incompatible and micro-ATM / passbook transactions fail.
                 f = findings[-1]
-                f["title"] = "Micro-ATM PeriService Outdated - Installed version: %s | Required version: %s" % (
+                f["title"] = "PeriService Outdated - Installed version: %s | Required version: %s" % (
                     p["version"], p["required"])
                 f["severity"], f["blocks"] = "high", True
-                f["symptom"] = "Micro-ATM transactions can fail with an older PeriService (compatibility problem)."
+                f["symptom"] = ("Passbook printing and micro-ATM transactions can fail with an older PeriService "
+                                "(compatibility problem).")
                 if p.get("crashes_7d"):
                     findings.append({
                         "code": "PERISERVICE_COMPAT_SUSPECTED", "state": "SOFTWARE_ISSUE", "severity": "high",

@@ -69,7 +69,9 @@ def snapshot(d):
         for n in names:
             full = os.path.join(dirpath, n)
             rel = os.path.relpath(full, d).replace(os.sep, "/")
-            if rel.startswith(("update_staging", "update_backup")) or rel in ("update_state.json", "update.log") or rel.endswith(".new"):
+            # Python's own bytecode cache is not part of the install and appears or not depending on the Python version and settings.
+            if rel.startswith(("update_staging", "update_backup")) or rel in ("update_state.json", "update.log") or rel.endswith(".new") \
+                    or "__pycache__/" in rel or rel.endswith(".pyc"):
                 continue
             out[rel] = open(full, "rb").read()
     return out

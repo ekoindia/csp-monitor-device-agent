@@ -8,14 +8,14 @@
   <h2 style="font-size:1.05rem">Required versions</h2>
   {% if not is_admin() %}<table><thead><tr><th>Software</th><th>Device</th><th>Required version (or newer)</th><th>Note</th></tr></thead><tbody>
   {% for key, prog in programs.items() %}{% set r = reqs.get(key) %}
-    <tr><td><strong>{{ prog.name }}</strong></td><td class="note">{{ device_titles[prog.device] }}</td><td>{{ r.min_version if r and r.active else '-' }}</td><td class="note">{{ r.note if r and r.note else '' }}</td></tr>
+    <tr><td><strong>{{ prog.name }}</strong></td><td class="note">{% for d in prog.devices %}{{ device_titles[d] }}{% if not loop.last %} / {% endif %}{% endfor %}</td><td>{{ r.min_version if r and r.active else '-' }}</td><td class="note">{{ r.note if r and r.note else '' }}</td></tr>
   {% endfor %}</tbody></table>
   {% else %}<table><thead><tr><th>Software</th><th>Device</th><th>Required version (or newer)</th><th>Note</th><th>Active</th><th></th></tr></thead><tbody>
   {% for key, prog in programs.items() %}
     {% set r = reqs.get(key) %}
     <tr><form method="post" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="key" value="{{ key }}">
       <td><strong>{{ prog.name }}</strong>{% if r %}<div class="note">last changed {{ r.updated_at | relative_time }} by {{ r.updated_by or '-' }}</div>{% endif %}</td>
-      <td class="note">{{ device_titles[prog.device] }}</td>
+      <td class="note">{% for d in prog.devices %}{{ device_titles[d] }}{% if not loop.last %} / {% endif %}{% endfor %}</td>
       <td><input name="min_version" value="{{ r.min_version if r else '' }}" size="12" placeholder="e.g. 5.2.4" required pattern="[0-9]+(\.[0-9]+){0,5}"></td>
       <td><input name="note" value="{{ r.note if r and r.note else '' }}" size="40" maxlength="200"></td>
       <td><input type="checkbox" name="active" value="1" {% if not r or r.active %}checked{% endif %}></td>

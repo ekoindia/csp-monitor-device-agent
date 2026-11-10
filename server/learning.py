@@ -127,20 +127,48 @@ def _signals(s):
     return out
 
 
-def summary(conn, days=90):
-    """One row per (device, code): episodes, time to resolve, fix results, recurrence, verdicts, open now, evidence level."""
+def _csp_filter(conn, csp=None, lho=None):
+    """The set of CSP ids matching a CSP search (id or name contains the text) and/or an exact LHO. None = no restriction."""
+    if not csp and not lho:
+        return None
+    where, args = [], []
+    if csp:
+        where.append("(LOWER(c.csp_id) LIKE ? OR LOWER(COALESCE(c.name,'')) LIKE ?)")
+        args += ["%" + csp.lower() + "%"] * 2
+    if lho:
+        where.append("c.csp_id IN (SELECT csp_id FROM terminal_registry WHERE lho=?)")
+        args.append(lho)
+    return {r["csp_id"] for r in conn.execute("SELECT c.csp_id FROM csps c WHERE " + " AND ".join(where), args)}
+
+
+def lho_list(conn):
+    return [r["lho"] for r in conn.execute("SELECT DISTINCT lho FROM terminal_registry WHERE lho IS NOT NULL AND lho<>'' ORDER BY lho")]
+
+
+def summary(conn, days=90, device=None, csp=None, lho=None):
+    """One row per (device, code): episodes, time to resolve, fix results, recurrence, verdicts, open now, evidence level.
+    Optional filters: a device, a CSP (id/name text) and an LHO. Verdict counts stay fleet-wide for the problem type."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    allowed = _csp_filter(conn, csp, lho)
+    keep = (lambda c, d: (not device or d == device) and (allowed is None or c in allowed))
     by = {}
     for r in conn.execute("SELECT * FROM diagnosis_outcomes WHERE resolved_at>=?", (since,)):
-        by.setdefault((r["device"], r["code"]), []).append(dict(r))
-    for r in conn.execute("SELECT device, code, COUNT(*) n, COUNT(DISTINCT csp_id) c FROM device_issues WHERE status='OPEN' GROUP BY device, code"):
-        by.setdefault((r["device"], r["code"]), [])
-    open_now = {(r["device"], r["code"]): (r["n"], r["c"]) for r in conn.execute(
-        "SELECT device, code, COUNT(*) n, COUNT(DISTINCT csp_id) c FROM device_issues WHERE status='OPEN' GROUP BY device, code")}
+        if keep(r["csp_id"], r["device"]):
+            by.setdefault((r["device"], r["code"]), []).append(dict(r))
+    open_now = {}
+    for r in conn.execute("SELECT csp_id, device, code FROM device_issues WHERE status='OPEN'"):
+        if keep(r["csp_id"], r["device"]):
+            k = (r["device"], r["code"])
+            by.setdefault(k, [])
+            n, cs = open_now.get(k, (0, set()))
+            open_now[k] = (n + 1, cs | {r["csp_id"]})
+    open_now = {k: (n, len(cs)) for k, (n, cs) in open_now.items()}
     votes = {}
-    for r in conn.execute("SELECT device, code, verdict, COUNT(*) n FROM diagnosis_feedback GROUP BY device, code, verdict"):
-        votes.setdefault((r["device"], r["code"]), {})[r["verdict"]] = r["n"]
-        by.setdefault((r["device"], r["code"]), [])
+    for r in conn.execute("SELECT csp_id, device, code, verdict FROM diagnosis_feedback"):
+        if keep(r["csp_id"], r["device"]):
+            v = votes.setdefault((r["device"], r["code"]), {})
+            v[r["verdict"]] = v.get(r["verdict"], 0) + 1
+            by.setdefault((r["device"], r["code"]), [])
     out = []
     for (dev, code), eps in by.items():
         fixes = [e for e in eps if json.loads(e["actions_json"] or "[]")]
@@ -156,9 +184,144 @@ def summary(conn, days=90):
              "verdicts": {"correct": v.get("correct", 0), "wrong": v.get("wrong", 0), "unclear": v.get("unclear", 0), "total": sum(v.values())}}
         s["evidence"] = "enough" if s["episodes"] >= MIN_EPISODES else "thin"
         s["signals"] = _signals(s)
+        s["kind"] = _kind(s)
         out.append(s)
     out.sort(key=lambda s: (-s["episodes"] - s["open_now"], s["device"], s["code"]))
     return out
+
+
+KINDS = {"blip": "Passing blip", "recurring": "Keeps coming back", "fault": "Real fault", "mixed": "Mixed"}
+
+
+def _kind(s):
+    """A plain label separating passing blips from problems that need a person. None until there is enough evidence."""
+    n = s["episodes"]
+    if n < MIN_EPISODES:
+        return None
+    clears, back = s["self_resolved"] / n, s["recurred"] / n
+    if back >= 0.3:
+        return "recurring"
+    if clears >= 0.7:
+        return "blip"
+    if clears < 0.3:
+        return "fault"
+    return "mixed"
+
+
+def _names(conn, ids):
+    """{csp_id: (name, lho)} for the given ids."""
+    ids = list(ids)
+    out = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        marks = ",".join("?" * len(chunk))
+        for r in conn.execute(
+                f"SELECT c.csp_id, c.name, t.lho FROM csps c LEFT JOIN terminal_registry t ON t.csp_id=c.csp_id WHERE c.csp_id IN ({marks})", chunk):
+            out[r["csp_id"]] = (r["name"] or "", r["lho"] or "")
+    return out
+
+
+def _since(days):
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def per_pc(conn, device, code, days=90, csp=None, lho=None):
+    """Drill-down for one problem type: which PCs had it, how often, how long it took, whether it came back, whether still open."""
+    allowed = _csp_filter(conn, csp, lho)
+    pcs = {}
+    for r in conn.execute("SELECT * FROM diagnosis_outcomes WHERE device=? AND code=? AND resolved_at>=? ORDER BY first_seen", (device, code, _since(days))):
+        if allowed is not None and r["csp_id"] not in allowed:
+            continue
+        p = pcs.setdefault(r["csp_id"], {"csp_id": r["csp_id"], "cases": 0, "durations": [], "recurred": 0, "self_resolved": 0,
+                                         "last_seen": "", "open_now": 0, "episodes": []})
+        p["cases"] += 1
+        p["durations"].append(r["duration_s"])
+        p["recurred"] += 1 if r["recurred"] else 0
+        p["self_resolved"] += 1 if r["resolution"] == "self_resolved" else 0
+        p["last_seen"] = max(p["last_seen"], r["first_seen"])
+        p["episodes"].append({"first_seen": r["first_seen"], "minutes": round(r["duration_s"] / 60, 1), "resolution": r["resolution"],
+                              "recurred": bool(r["recurred"])})
+    for r in conn.execute("SELECT csp_id, first_seen FROM device_issues WHERE device=? AND code=? AND status='OPEN'", (device, code)):
+        if allowed is not None and r["csp_id"] not in allowed:
+            continue
+        p = pcs.setdefault(r["csp_id"], {"csp_id": r["csp_id"], "cases": 0, "durations": [], "recurred": 0, "self_resolved": 0,
+                                         "last_seen": "", "open_now": 0, "episodes": []})
+        p["open_now"] += 1
+        p["last_seen"] = max(p["last_seen"], r["first_seen"])
+    names = _names(conn, pcs)
+    out = []
+    for p in pcs.values():
+        d = p.pop("durations")
+        p["median_minutes"] = round(statistics.median(d) / 60, 1) if d else None
+        p["name"], p["lho"] = names.get(p["csp_id"], ("", ""))
+        p["episodes"] = p["episodes"][-10:]
+        out.append(p)
+    out.sort(key=lambda p: (-p["open_now"], -p["cases"], p["csp_id"]))
+    return out
+
+
+MIN_REPEATS = 3
+
+
+def recurring(conn, days=90, device=None, csp=None, lho=None, limit=25):
+    """PCs where the same problem has finished MIN_REPEATS or more times in the window - candidates for a fix at the PC itself."""
+    allowed = _csp_filter(conn, csp, lho)
+    groups = {}
+    for r in conn.execute("SELECT csp_id, device, code, first_seen, duration_s, recurred FROM diagnosis_outcomes WHERE resolved_at>=?", (_since(days),)):
+        if (device and r["device"] != device) or (allowed is not None and r["csp_id"] not in allowed):
+            continue
+        g = groups.setdefault((r["csp_id"], r["device"], r["code"]), {"cases": 0, "recurred": 0, "last_seen": "", "total_s": 0})
+        g["cases"] += 1
+        g["recurred"] += 1 if r["recurred"] else 0
+        g["last_seen"] = max(g["last_seen"], r["first_seen"])
+        g["total_s"] += r["duration_s"]
+    rows = [{"csp_id": k[0], "device": k[1], "code": k[2], **g, "hours": round(g["total_s"] / 3600, 1)}
+            for k, g in groups.items() if g["cases"] >= MIN_REPEATS]
+    rows.sort(key=lambda g: (-g["cases"], -g["total_s"], g["csp_id"]))
+    total = len(rows)
+    rows = rows[:limit]
+    names = _names(conn, {g["csp_id"] for g in rows})
+    for g in rows:
+        g["name"], g["lho"] = names.get(g["csp_id"], ("", ""))
+    return rows, total
+
+
+def noisiest_pcs(conn, days=90, device=None, csp=None, lho=None, limit=10):
+    """Which PCs had the most finished problem cases overall (any type), so a field visit goes where it helps most."""
+    allowed = _csp_filter(conn, csp, lho)
+    pcs = {}
+    for r in conn.execute("SELECT csp_id, device, code, duration_s FROM diagnosis_outcomes WHERE resolved_at>=?", (_since(days),)):
+        if (device and r["device"] != device) or (allowed is not None and r["csp_id"] not in allowed):
+            continue
+        p = pcs.setdefault(r["csp_id"], {"csp_id": r["csp_id"], "cases": 0, "codes": set(), "total_s": 0})
+        p["cases"] += 1
+        p["codes"].add(r["code"])
+        p["total_s"] += r["duration_s"]
+    rows = sorted(pcs.values(), key=lambda p: (-p["cases"], -p["total_s"], p["csp_id"]))[:limit]
+    names = _names(conn, {p["csp_id"] for p in rows})
+    for p in rows:
+        p["name"], p["lho"] = names.get(p["csp_id"], ("", ""))
+        p["problem_types"] = len(p.pop("codes"))
+        p["hours"] = round(p.pop("total_s") / 3600, 1)
+    return rows
+
+
+def hour_profile(conn, days=90, device=None, csp=None, lho=None):
+    """How many problems STARTED in each hour of the day (India time, UTC+5:30) - clusters hint at power or sleep settings."""
+    allowed = _csp_filter(conn, csp, lho)
+    counts = [0] * 24
+    ist = timedelta(hours=5, minutes=30)
+    for r in conn.execute("SELECT csp_id, device, first_seen FROM diagnosis_outcomes WHERE resolved_at>=?", (_since(days),)):
+        if (device and r["device"] != device) or (allowed is not None and r["csp_id"] not in allowed):
+            continue
+        try:
+            t = datetime.fromisoformat(r["first_seen"])
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        counts[(t + ist).hour] += 1
+    return counts
 
 
 def prune(conn, now=None):

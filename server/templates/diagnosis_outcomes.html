@@ -7,13 +7,42 @@
 <p class="note">{{ total }} finished case{{ 's' if total != 1 }} from {{ agents }} PC{{ 's' if agents != 1 }} &middot; {{ feedback }} administrator answer{{ 's' if feedback != 1 }}.
   Agents running version 2.3.0 or newer send these records. Older agents do not.</p>
 
+<div class="table-card">
+  <form method="get" class="toolbar" role="search">
+    <label for="o-days" class="sr-only">Period</label>
+    <select id="o-days" name="days" class="auto-submit">
+      {% for d, label in ((7, 'Last 7 days'), (30, 'Last 30 days'), (90, 'Last 90 days'), (180, 'Last 180 days'), (365, 'Last year')) %}
+      <option value="{{ d }}" {{ 'selected' if days == d }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="o-device" class="sr-only">Device</label>
+    <select id="o-device" name="device" class="auto-submit">
+      <option value="">All devices</option>
+      {% for d in devices %}<option value="{{ d }}" {{ 'selected' if device == d }}>{{ d }}</option>{% endfor %}
+    </select>
+    <label for="o-lho" class="sr-only">LHO</label>
+    <select id="o-lho" name="lho" class="auto-submit">
+      <option value="">All LHOs</option>
+      {% for l in lhos %}<option value="{{ l }}" {{ 'selected' if lho == l }}>{{ l }}</option>{% endfor %}
+    </select>
+    <label for="o-csp" class="sr-only">CSP</label>
+    <input id="o-csp" name="csp" value="{{ csp }}" placeholder="CSP name or code">
+    <button type="submit" class="btn">Apply</button>
+    {% if filtered or days != 90 %}<a href="{{ url_for('ui.diagnosis_learning') }}">Clear</a>{% endif %}
+    <a href="{{ url_for('ui.diagnosis_learning_csv', days=days, device=device, lho=lho, csp=csp) }}">Download table (CSV)</a>
+  </form>
+  {% if filtered %}<p class="note" style="margin:8px 12px">Filtered view. Administrator answers are counted only for the PCs shown.
+    {% if lho and not lhos %}No LHO list has been imported yet.{% endif %}</p>{% endif %}
+</div>
+
 <div class="panel">
   <table>
     <thead><tr><th>Device</th><th>Problem</th><th>Finished cases</th><th>PCs</th><th>Open now</th><th>Typical time to clear</th><th>Fix offered</th><th>Came back &le;3 days</th><th>Admin verdicts</th><th>Evidence</th></tr></thead>
     <tbody>
     {% for s in rows %}
       <tr>
-        <td>{{ s.device }}</td><td><code>{{ s.code }}</code>
+        <td>{{ s.device }}</td><td><a href="{{ url_for('ui.diagnosis_problem', device=s.device, code=s.code, days=days, lho=lho, csp=csp) }}"><code>{{ s.code }}</code></a>
+          {% if s.kind %}<div><span class="badge badge-{{ 'amber' if s.kind in ('recurring', 'fault') else 'gray' if s.kind == 'blip' else 'gray' }}"><span class="dot"></span>{{ kinds[s.kind] }}</span></div>{% endif %}
           {% for kind, text in s.signals %}<div class="note"><span class="badge badge-{{ 'green' if kind == 'good' else 'amber' if kind == 'warn' else 'gray' }}"><span class="dot"></span>{{ kind if kind != 'good' else 'ok' }}</span> {{ text }}</div>{% endfor %}</td>
         <td>{{ s.episodes }}<div class="note">{{ s.self_resolved }} cleared on their own</div></td>
         <td>{{ s.csps }}</td>
@@ -25,10 +54,70 @@
         <td>{% if s.evidence == 'enough' %}<span class="badge badge-green"><span class="dot"></span>Enough</span>{% else %}<span class="badge badge-gray"><span class="dot"></span>Not enough yet</span>{% endif %}</td>
       </tr>
     {% else %}
-      <tr><td colspan="10" class="note">Nothing recorded yet. Records start arriving once PCs run agent 2.3.0 or newer and a problem has appeared and cleared.</td></tr>
+      <tr><td colspan="10" class="note">{% if filtered %}Nothing matches these filters.{% else %}Nothing recorded yet. Records start arriving once PCs run agent 2.3.0 or newer and a problem has appeared and cleared.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+<p class="note">Click a problem code to see which PCs had it. <em>Passing blip</em> = mostly clears by itself and rarely returns. <em>Keeps coming back</em> = often returns within 3 days. <em>Real fault</em> = rarely clears by itself. Labels appear only once there is enough evidence.</p>
+
+<h2>PCs where the same problem keeps repeating</h2>
+<p class="note">A PC appears here when the same problem has finished {{ min_repeats }} or more times in the period. These are the best candidates for a fix on the PC itself (cable, port, power, driver).
+  {% if repeat_total > repeat_rows|length %}Showing {{ repeat_rows|length }} of {{ repeat_total }}.{% endif %}
+  {% if repeat_rows %}<a href="{{ url_for('ui.diagnosis_recurring_csv', days=days, device=device, lho=lho, csp=csp) }}">Download (CSV)</a>{% endif %}</p>
+<div class="panel">
+  <table>
+    <thead><tr><th>PC</th><th>LHO</th><th>Device</th><th>Problem</th><th>Finished cases</th><th>Came back &le;3 days</th><th>Total time open</th><th>Last seen</th></tr></thead>
+    <tbody>
+    {% for g in repeat_rows %}
+      <tr>
+        <td><a href="{{ url_for('ui.csp_detail', csp_id=g.csp_id) }}">{{ g.name or g.csp_id }}</a><div class="note">{{ g.csp_id }}</div></td>
+        <td>{{ g.lho or '-' }}</td><td>{{ g.device }}</td>
+        <td><a href="{{ url_for('ui.diagnosis_problem', device=g.device, code=g.code, days=days) }}"><code>{{ g.code }}</code></a></td>
+        <td>{{ g.cases }}</td><td>{{ g.recurred }} of {{ g.cases }}</td><td>{{ g.hours }} h</td><td title="{{ g.last_seen | ist }}">{{ g.last_seen | relative_time }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="note">No PC has had the same problem {{ min_repeats }} or more times in this period.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+  <div style="flex:1 1 320px;min-width:0">
+    <h2>Noisiest PCs</h2>
+    <p class="note">Most finished problem cases overall. A field visit here helps the most.</p>
+    <div class="panel">
+      <table>
+        <thead><tr><th>PC</th><th>LHO</th><th>Cases</th><th>Problem types</th><th>Time open</th></tr></thead>
+        <tbody>
+        {% for p in noisy %}
+          <tr><td><a href="{{ url_for('ui.csp_detail', csp_id=p.csp_id) }}">{{ p.name or p.csp_id }}</a><div class="note">{{ p.csp_id }}</div></td>
+            <td>{{ p.lho or '-' }}</td><td>{{ p.cases }}</td><td>{{ p.problem_types }}</td><td>{{ p.hours }} h</td></tr>
+        {% else %}
+          <tr><td colspan="5" class="note">Nothing recorded for this selection.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div style="flex:1 1 320px;min-width:0">
+    <h2>Time of day problems start</h2>
+    <p class="note">Hour of day in India time. A tall bar at the start of the day or at lunch often points to power cuts or PCs going to sleep.</p>
+    <div class="panel" style="padding:12px">
+      {% if hours_max %}
+      <div style="display:flex;align-items:flex-end;gap:3px;height:120px">
+        {% for n in hours %}
+          <div title="{{ '%02d:00' % loop.index0 }} - {{ n }} problem{{ 's' if n != 1 }}" style="flex:1;background:{{ 'currentColor' if n else 'transparent' }};opacity:.55;height:{{ (n * 100 / hours_max) | round(0) | int }}%;min-height:{{ 2 if n else 0 }}px"></div>
+        {% endfor %}
+      </div>
+      <div style="display:flex;justify-content:space-between" class="note"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      {% else %}
+      <p class="note" style="margin:0">Nothing recorded for this selection.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
 <p class="note">To add your own judgement, open a PC from the Fleet page and answer <em>Was this right?</em> under any open issue.</p>
 {% endblock %}

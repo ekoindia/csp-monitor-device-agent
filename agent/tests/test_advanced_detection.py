@@ -179,6 +179,50 @@ class PeriService(Base):
         p = next(x for x in inv if x["key"] == "periservice")
         self.assertEqual((p["installed"], p["version"], p["expected"], p["running"]), (True, "1.0.3", True, True))
 
+    def test_periservice_is_reported_under_both_the_passbook_printer_and_the_micro_atm(self):
+        self.assertEqual(dg.sw_devices(dg.SOFTWARE_BY_KEY["periservice"]), ("printer", "microatm"))
+        self.assertEqual(dg.sw_devices(dg.SOFTWARE_BY_KEY["llt"]), ("microatm",))
+        self.assertIn(dg.SOFTWARE_BY_KEY["periservice"], dg.MICROATM_SOFTWARE)
+        r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071"})
+        e = ev()
+        e["software"] = [{"key": "periservice", "name": "PeriService", "process": "PeriService", "installed": True,
+                          "version": "1.1.66", "source": "installed programs", "running": True, "crashes": []}]
+        d = self.run_dx(health(microatm=status("microatm", r)), e)["microatm"]
+        self.assertEqual([x["key"] for x in d["software"] if x["key"] == "periservice"], ["periservice"])
+
+
+class EpsonNamesFromARealPc(unittest.TestCase):
+    """The names a real CSP PC showed (Nov 2026), so the matching is not guesswork."""
+    import re as _re
+
+    def hit(self, pattern, name):
+        return bool(self._re.search(pattern, name, self._re.I))
+
+    def test_the_scanner_driver_is_matched_but_its_dotnet_wrapper_and_other_epson_printers_are_not(self):
+        u = dg.SOFTWARE_BY_KEY["epson_driver"]["uninstall"]
+        self.assertTrue(self.hit(u, "EPSON PLQ-22CS/CSM Scanner Driver Ver.1.12d"))
+        self.assertFalse(self.hit(u, "EPSON PLQ-22 Scanner Driver DotNetWrapper"))
+        self.assertFalse(self.hit(u, "EPSON LX-310 ESC/P Printer Utility Uninstall"))
+
+    def test_the_puras_service_is_matched_but_not_its_log_service(self):
+        sv = dg.SOFTWARE_BY_KEY["epson_software"]["service"]
+        self.assertTrue(self.hit(sv, "EpsonPuras") and self.hit(sv, "Epson Puras Service"))
+        self.assertFalse(self.hit(sv, "EpsonPurasLog") or self.hit(sv, "Epson Puras Log Service"))
+
+    def test_the_version_is_read_from_the_name_when_the_displayversion_is_blank(self):
+        self.assertIn("Ver\.?\s*([0-9][0-9.]*[0-9])", dg._software_script(dg.SOFTWARE_BY_KEY["epson_driver"]))
+
+    def test_only_a_plq_marks_a_passbook_printer_not_any_epson(self):
+        sw = dg.SOFTWARE_BY_KEY["epson_driver"]
+        ctx = {"cfg": {}}
+        plq = {"present": True, "_row": {"name": "EPSON PLQ-22CS", "instance": r"USB\VID_04B8&PID_0001"}}
+        lx = {"present": True, "_row": {"name": "EPSON LX-310 ESC/P", "instance": r"USB\VID_04B8&PID_0005"}}
+        self.assertTrue(dg._is_expected(sw, plq, ctx))
+        self.assertFalse(dg._is_expected(sw, lx, ctx))
+
+    def test_periservice_is_also_watched_under_its_real_service_host_process(self):
+        self.assertIn("WindowsServiceHost", dg._software_script(dg.SOFTWARE_BY_KEY["periservice"]))
+
 
 class RdState(unittest.TestCase):
     BIO = {"configured": True, "present": True, "ok": True, "status": "OK", "resolved_name": "MorphoSmart"}
@@ -236,3 +280,36 @@ class PrinterDriverMissing(Base):
     def test_an_already_failing_printer_is_left_as_it_is(self):
         bad = dict(self.picked(self.USB_PLQ), ok=False, status="Error")
         self.assertEqual(dh.apply_printer_driver_check(bad, []), bad)
+
+
+class RealServiceNames(Base):
+    """Names read from real CSP PCs: PeriService runs as Windows service 'PinpadService'; Epson's is 'EpsonPuras'."""
+    PINPAD = dict(name="PinpadService", display="PinpadService", state="Stopped", start="Auto",
+                  path=r"C:\TCSKioskPinpad\bin\WindowsServiceHost.exe")
+
+    def test_stopped_pinpadservice_is_found_on_a_printer_only_pc_of_any_make(self):
+        st = status("printer", {"name": "TVS MSP 250", "instance": "", "cm_code": 0, "problem": "", "status": "x"})
+        d = self.run_dx(health(printer=st), evidence(printers=[dict(PRN, Name="TVS MSP 250", DriverName="TVS")],
+                                                    services=[svc(**self.PINPAD)]))["printer"]
+        self.assertIn("SERVICE_STOPPED:PinpadService", [f["code"] for f in d["findings"]])
+
+    def test_stopped_pinpadservice_is_found_for_the_micro_atm(self):
+        r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071\1"})
+        d = self.run_dx(health(microatm=status("microatm", r)), ev(services=[svc(**self.PINPAD)]))["microatm"]
+        self.assertIn("SERVICE_STOPPED:PinpadService", [f["code"] for f in d["findings"]])
+
+    def test_epson_puras_service_stopped_is_found_but_its_log_service_is_ignored(self):
+        puras = svc("EpsonPuras", "Epson Puras Service", state="Stopped", start="Auto", path=r"C:\Program Files\EPSON\EPuras\EPuras.exe")
+        log = svc("EpsonPurasLog", "Epson Puras Log Service", state="Stopped", start="Auto", path=r"C:\Program Files\EPSON\EPuras\log.exe")
+        codes = [f["code"] for f in self.run_printer(services=[puras, log])["findings"]]
+        self.assertIn("SERVICE_STOPPED:EpsonPuras", codes)
+        self.assertNotIn("SERVICE_STOPPED:EpsonPurasLog", codes)
+
+    def run_printer(self, **kw):
+        kw.setdefault("printers", [PRN])
+        return self.run_dx(health(printer=plq_status()), evidence(**kw))["printer"]
+
+    def test_the_software_query_looks_for_both_service_names(self):
+        script = dg._software_script(dg.SOFTWARE_BY_KEY["periservice"])
+        self.assertIn("Pinpad", script)
+        self.assertIn("Peri", script)
