@@ -437,7 +437,7 @@ def collect_print_errors():
 #   paths       program files under Program Files;  sysfiles  files under System32 (driver files);  uninstall  installed-programs name
 #   pnp_maker   fallback: the version of the newest Windows driver from this maker
 WATCHED_SOFTWARE = (
-    {"key": "llt", "device": "microatm", "name": "Ingenico LLT", "process": "jLLT", "alt_processes": ("LLT",), "image": "jLLT.exe",
+    {"key": "llt", "device": "microatm", "name": "Ingenico LLT", "process": "jLLT", "alt_processes": ("LLT",), "image": "LLT.exe",   # crash records of jLLT.exe / LLT.exe / Ingenico LLT.exe
      "paths": (r"Ingenico\LLT\jLLT.exe", r"Ingenico\LLT\LLT.exe", r"Ingenico\jLLT\jLLT.exe"), "sysfiles": (), "service": "",
      "uninstall": r"(^| )j?LLT( |$|_|-)|Local.?Loader", "pnp_maker": "",
      "search": ("Ingenico", "*LLT*.exe"), "inf_provider": "",

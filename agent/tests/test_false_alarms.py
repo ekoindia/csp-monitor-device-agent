@@ -156,3 +156,19 @@ class SoftwareDetectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoftwareBoxOnlyAffectsTheMicroAtm(unittest.TestCase):
+    """Field confusion (Nov 2026): 'Ingenico LLT.exe' typed in the CSP software box turned the PASSBOOK PRINTER into a
+    'problem' although it printed fine. The box is about the micro-ATM application only."""
+
+    def test_a_closed_program_never_marks_the_printer(self):
+        import inspect
+        src = inspect.getsource(device_health._check_impl)
+        self.assertNotIn("_apply_software_signal(printer", src)
+        self.assertIn("_apply_software_signal(microatm", src)
+
+    def test_llt_crash_records_are_matched_whatever_the_program_file_is_called(self):
+        import diagnostics as dg
+        script = dg._software_script(dg.SOFTWARE_BY_KEY["llt"])
+        self.assertIn("-like '*LLT.exe*'", script)                   # jLLT.exe, LLT.exe, Ingenico LLT.exe

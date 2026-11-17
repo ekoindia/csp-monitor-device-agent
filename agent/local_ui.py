@@ -113,9 +113,10 @@ PAGE = """
 <div class="card">
   <div class="row"><span><strong>CSP software</strong> (optional)</span><span id="softwareBadge" class="badge off">not set</span></div>
   <div id="softwareDetail" style="color:#666;font-size:0.9rem;margin-bottom:8px">
-    If your printer/micro-ATM is run by a separate program, entering its exact
-    process name here (check Task Manager's Details tab while it's open) lets
-    this also catch "device is fine but the software crashed."
+    Micro-ATM only. Leave this EMPTY in almost every case: crashes of the micro-ATM
+    software (LLT, PeriService) are already detected automatically. Fill it only if
+    transactions stop whenever one particular program is closed - then the micro-ATM
+    shows a problem while that program is not open. It never affects the passbook printer.
   </div>
   <label>Process name - one program file ending in .exe (e.g. MicroATM.exe). Not the product name.</label>
   <input id="softwareProcess" placeholder="leave blank if unknown">

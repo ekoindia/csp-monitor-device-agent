@@ -1125,7 +1125,8 @@ def _check_impl(printer_name: str, microatm_name: str, software_process: str = "
         resolved_biometric_name = moved_biometric["name"]
     if moved_gps:
         resolved_gps_name = moved_gps["name"]
-    printer = _apply_software_signal(printer, software)
+    # The "CSP software" box is about the micro-ATM's application only. It never affects the passbook printer:
+    # a closed micro-ATM program must not turn a working printer into a "problem" (field confusion, Nov 2026).
     microatm = _apply_software_signal(microatm, software)
     biometric["resolved_name"] = resolved_biometric_name
     gps["resolved_name"] = resolved_gps_name
