@@ -313,3 +313,42 @@ class RealServiceNames(Base):
         script = dg._software_script(dg.SOFTWARE_BY_KEY["periservice"])
         self.assertIn("Pinpad", script)
         self.assertIn("Peri", script)
+
+
+class PrinterSoftwareCrashes(Base):
+    """A crash of the passbook printer's own software (Epson Puras, PeriService) is a PRINTER problem, found from Windows'
+    crash records - no 'CSP software' box needed."""
+
+    def sw(self, key, name, minutes_ago, process="", running=True):
+        return {"key": key, "name": name, "process": process, "installed": True, "version": "1.0", "source": "service program",
+                "running": running, "service_state": "Running" if running else "Stopped", "started": [],
+                "crashes": [{"id": 1000, "t": NOW - timedelta(minutes=m)} for m in minutes_ago]}
+
+    def printer(self, software):
+        return self.run_dx(health(printer=plq_status()), evidence(printers=[PRN], software=software))["printer"]
+
+    def test_an_epson_puras_crash_today_is_a_passbook_printer_problem(self):
+        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30])])
+        f = next(f for f in d["findings"] if f["code"] == "SOFTWARE_CRASHED")
+        self.assertEqual(f["title"], "The passbook printer software (Epson printer software (Puras service)) crashed recently")
+        self.assertIn("passbook", " ".join(f["actions"]))
+
+    def test_repeated_crashes_are_unstable(self):
+        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30, 600, 3000])])
+        self.assertIn("SOFTWARE_UNSTABLE", [f["code"] for f in d["findings"]])
+
+    def test_a_periservice_crash_shows_on_the_printer_and_the_micro_atm(self):
+        peri = self.sw("periservice", "PeriService", [20], process="PeriService")
+        r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071\1"})
+        e = evidence(printers=[PRN], software=[peri])
+        d = self.run_dx(health(printer=plq_status(), microatm=status("microatm", r)), e)
+        self.assertIn("SOFTWARE_CRASHED", [f["code"] for f in d["printer"]["findings"]])
+        self.assertIn("SOFTWARE_CRASHED", [f["code"] for f in d["microatm"]["findings"]])
+
+    def test_llt_crashes_never_appear_on_the_printer(self):
+        llt = self.sw("llt", "Ingenico LLT", [20], process="jLLT")
+        self.assertNotIn("SOFTWARE_CRASHED", [f["code"] for f in self.printer([llt])["findings"]])
+
+    def test_a_background_service_is_never_reported_as_not_open(self):
+        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [], running=False)])
+        self.assertFalse(any("is not open right now" in n for n in d["notes"]))

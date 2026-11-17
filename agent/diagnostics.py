@@ -1271,22 +1271,36 @@ def printer_facts(status, ctx):
             "passbook": dh.is_passbook_printer(name, prn.get("DriverName"), row.get("name"))}
 
 
-def _software_findings(ctx):
-    """Micro-ATM vendor software (e.g. Ingenico LLT): report crashes/hangs the Windows event log recorded.
+_SW_KIND = {"microatm": ("micro-ATM software", "micro-ATM transactions may fail", "the official SBI / Ingenico package"),
+            "printer": ("passbook printer software", "passbook printing may fail", "the approved Epson / TCS package")}
+
+
+def _software_findings(ctx, dev="microatm"):
+    """The device's vendor software (micro-ATM: Ingenico LLT, PeriService; passbook printer: Epson Puras, PeriService):
+    report crashes/hangs the Windows event log recorded.
     Report-only: "not running" is information, never a fault (the software may simply not be in use), and nothing is
     ever restarted automatically (it could interrupt a customer's transaction).
     -> (findings, notes, checked). Silent when the evidence is missing or the software is not on this PC."""
     programs = ctx["evidence"].get("software")
     now = ctx["now"]
     findings, notes, checked = [], [], []
+    kind, impact, source = _SW_KIND[dev]
     for p in programs or []:
-        if not p.get("process"):
+        sw = SOFTWARE_BY_KEY.get(p.get("key"))
+        if sw is None:
+            if dev != "microatm":
+                continue                                          # a record without a key: the original micro-ATM watch
+            sw = {}
+        elif dev not in sw_devices(sw):
+            continue
+        if not (p.get("process") or sw.get("image")):
             continue                                              # e.g. a driver package: versions only, no crash watch
         if not (p.get("installed") or p.get("running") or p.get("crashes")):
             continue                                              # not a PC that uses it: say nothing
         label = p["name"]
-        checked.append(f"Whether {label} is open, and whether Windows recorded it crashing or hanging in the last "
-                       f"{SOFTWARE_LOOKBACK_DAYS} days (read-only)")
+        is_program = bool(p.get("process"))                       # a program people open (not a background service)
+        checked.append((f"Whether {label} is open, and whether" if is_program else "Whether")
+                       + f" Windows recorded {label} crashing or hanging in the last {SOFTWARE_LOOKBACK_DAYS} days (read-only)")
         crashes = [c for c in p.get("crashes", []) if c.get("t")]
         recent = [c for c in crashes if c["t"] >= now - timedelta(hours=24)]
         last = max((c["t"] for c in crashes), default=None)
@@ -1294,37 +1308,41 @@ def _software_findings(ctx):
         n_hang = sum(1 for c in crashes if c.get("id") == 1002)
         evidence = [f"Windows recorded {n_crash} crash(es) and {n_hang} hang(s) of {label} in the last {SOFTWARE_LOOKBACK_DAYS} days",
                     f"The most recent was {_ago(last, now)}" if last else "",
-                    f"{label} is open right now" if p.get("running") else f"{label} is not open right now"]
+                    (f"{label} is open right now" if p.get("running") else f"{label} is not open right now")
+                    if is_program else (f"{label} is running right now" if p.get("running") else f"{label} is not running right now")]
         if len(crashes) >= SOFTWARE_UNSTABLE_CRASHES:
             f = finding(
-                "SOFTWARE_UNSTABLE", "microatm", "SOFTWARE_ISSUE", f"The micro-ATM software ({label}) keeps crashing",
-                f"{label} stopped unexpectedly {len(crashes)} times in {SOFTWARE_LOOKBACK_DAYS} days, so micro-ATM transactions may fail.",
+                "SOFTWARE_UNSTABLE", dev, "SOFTWARE_ISSUE", f"The {kind} ({label}) keeps crashing",
+                f"{label} stopped unexpectedly {len(crashes)} times in {SOFTWARE_LOOKBACK_DAYS} days, so {impact}.",
                 "The program itself is unstable (a damaged install, a conflict with other software, or a problem underneath it). "
                 "The device is not the cause: Windows still sees it.",
                 "confirmed", evidence,
                 ["Restart the PC once, then open the software again and check it stays open.",
-                 "Do not repeat a payment if one was in progress when it crashed: check its status first.",
-                 f"If it still crashes, repair or reinstall {label} from the official SBI / Ingenico package only (not copies from unknown sources).",
+                 "Do not repeat a payment if one was in progress when it crashed: check its status first." if dev == "microatm"
+                 else "Check the passbook entry that was being printed when it crashed before printing it again.",
+                 f"If it still crashes, repair or reinstall {label} from {source} only (not copies from unknown sources).",
                  "Tell the support team the crash times listed above."],
                 category="software")
             f["min_severity"] = "medium"
             findings.append(f)
         elif recent:
             f = finding(
-                "SOFTWARE_CRASHED", "microatm", "SOFTWARE_ISSUE", f"The micro-ATM software ({label}) crashed recently",
+                "SOFTWARE_CRASHED", dev, "SOFTWARE_ISSUE", f"The {kind} ({label}) crashed recently",
                 f"{label} stopped unexpectedly in the last 24 hours.",
                 "Windows recorded the program crashing or freezing. A single crash is often a one-off.",
                 "confirmed", evidence,
-                [f"Open {label} again from its desktop shortcut and wait for it to finish starting before the next transaction.",
-                 "Do not repeat a payment if one was in progress when it crashed: check its status first.",
-                 "If it crashes again, the agent will flag it as unstable."],
+                ([f"Open {label} again from its desktop shortcut and wait for it to finish starting before the next transaction.",
+                  "Do not repeat a payment if one was in progress when it crashed: check its status first."] if dev == "microatm" else
+                 [f"Try a passbook print. If it fails, restart the PC (this restarts {label}).",
+                  "Check the passbook entry that was being printed when it crashed before printing it again."])
+                + ["If it crashes again, the agent will flag it as unstable."],
                 category="software")
             f["min_severity"] = "low" if p.get("running") else "medium"
             findings.append(f)
         elif crashes:
             notes.append(f"{label} crashed or hung {len(crashes)} time(s) in the last {SOFTWARE_LOOKBACK_DAYS} days "
                          f"(last {_ago(last, now)}); none in the last 24 hours.")
-        if not findings and not p.get("running"):
+        if is_program and not findings and not p.get("running"):
             notes.append(f"{label} is not open right now (normal if it is not being used).")
     return findings, notes, checked
 
@@ -1453,8 +1471,8 @@ def diagnose_device(dev, status, ctx):
     if (ctx.get("usb") or {}).get(dev) is not None:
         checked.append("Disconnects between checks (device presence watched twice a second, read-only)")
 
-    if dev == "microatm":
-        sw_findings, sw_notes, sw_checked = _software_findings(ctx)
+    if dev in ("microatm", "printer"):
+        sw_findings, sw_notes, sw_checked = _software_findings(ctx, dev)
         findings = list(findings) + sw_findings
         notes = list(notes) + sw_notes
         checked += sw_checked
