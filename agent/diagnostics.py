@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 import deep_checks
 import device_health as dh
 import impact_map
+import usb_watch
 import outcomes
 
 DEVICES = ("printer", "microatm", "biometric", "gps")
@@ -801,6 +802,46 @@ def _flap_finding(dev, flaps, hours):
         blocks=True, category="hardware")
 
 
+RAPID_DROPS_PER_HOUR = 5        # disconnects within an hour, seen by the fast watcher
+
+
+def _rapid_disconnect_finding(dev, u, suspend=None):
+    """The device dropped off and came back many times within the last hour (seen by usb_watch, not by the snapshots)."""
+    if not u or (u.get("drops_1h") or 0) < RAPID_DROPS_PER_HOUR:
+        return None
+    if suspend is None:
+        try:
+            suspend = usb_watch.selective_suspend()
+        except Exception:
+            suspend = None
+    n, n10 = u["drops_1h"], u.get("drops_10m") or 0
+    gap = u.get("shortest_gap_s")
+    evidence = [f"Disconnected and reconnected {n} times in the last hour ({n10} in the last 10 minutes)",
+                f"Shortest time between two disconnects: {gap} seconds" if gap is not None else "",
+                "Watched twice a second by the agent; a normal device never disconnects by itself"]
+    if suspend and (suspend.get("ac") or suspend.get("dc")):
+        evidence.append("Windows 'USB selective suspend' is ON on this PC (Windows may switch USB devices off to save power)")
+    elif suspend is not None:
+        evidence.append("Windows 'USB selective suspend' is off on this PC")
+    return finding(
+        "RAPID_DISCONNECTS", dev, "SUSPECTED_HARDWARE",
+        f"The {LABEL[dev]} keeps disconnecting and reconnecting ({n} times in the last hour)",
+        f"The {LABEL[dev]} keeps dropping off and coming back every few seconds, so it cannot be used reliably "
+        "(prints or transactions fail half-way).",
+        "An unstable USB connection on this PC. If the same device works on another PC and changing the port did not "
+        "help, the cause is this PC: USB power saving, a weak USB power supply / front-panel ports, the PC's USB "
+        "controller, or a driver that keeps resetting the device. Otherwise the cable or the device itself.",
+        "confirmed", evidence,
+        ["Connect the device to a USB port at the BACK of the PC (directly on the motherboard), not the front panel or a hub.",
+         "Try a different USB cable.",
+         "If 'USB selective suspend' is ON: Control Panel -> Power Options -> Change plan settings -> Change advanced "
+         "power settings -> USB settings -> USB selective suspend -> Disabled.",
+         "Device Manager -> Universal Serial Bus controllers -> each 'USB Root Hub' -> Properties -> Power Management -> "
+         "untick 'Allow the computer to turn off this device to save power'.",
+         "If it still drops off, the PC's USB hardware or power supply needs checking (the device works on other PCs)."],
+        blocks=True, category="connection")
+
+
 def _device_rules(dev, status, ctx):
     """Findings + notes for one CONNECTED device."""
     row = status.get("_row") or {}
@@ -1314,6 +1355,13 @@ def diagnose_device(dev, status, ctx):
         if present and ev.get(source) is None and dev in ("biometric", "microatm", "printer"):
             not_checked.append(text)
 
+    rapid = _rapid_disconnect_finding(dev, (ctx.get("usb") or {}).get(dev))
+    if rapid:
+        # the fast watcher saw what a 5-minute snapshot cannot: replace the snapshot's guess with the real pattern
+        findings = [f for f in findings if f["code"] not in ("REPEATED_DISCONNECTS", "NOT_CONNECTED")] + [rapid]
+    if (ctx.get("usb") or {}).get(dev) is not None:
+        checked.append("Disconnects between checks (device presence watched twice a second, read-only)")
+
     if dev == "microatm":
         sw_findings, sw_notes, sw_checked = _software_findings(ctx)
         findings = list(findings) + sw_findings
@@ -1366,9 +1414,15 @@ def diagnose_device(dev, status, ctx):
     return result
 
 
-def analyze(health, cfg, functional=None, history=None, evidence=None, impact=None, now=None):
-    """The whole diagnosis: {device: {...}}. Never raises."""
+def analyze(health, cfg, functional=None, history=None, evidence=None, impact=None, now=None, usb=None):
+    """The whole diagnosis: {device: {...}}. Never raises. `usb` = the fast watcher's counts (tests pass their own)."""
     now = now or _now()
+    if usb is None:
+        try:
+            usb_watch.watcher.update_from_health(health)
+            usb = usb_watch.watcher.all_stats()
+        except Exception:
+            usb = {}
     history = history or History()
     try:
         evidence = evidence if evidence is not None else collect()
@@ -1382,7 +1436,7 @@ def analyze(health, cfg, functional=None, history=None, evidence=None, impact=No
             history.record_test_print(bool(functional.get("ok")), now)
         except Exception:
             pass
-    ctx = {"evidence": evidence, "history": history, "now": now, "cfg": cfg or {},
+    ctx = {"evidence": evidence, "history": history, "now": now, "cfg": cfg or {}, "usb": usb or {},
            "software": health.get("software") or {}, "functional": functional, "impact": impact}
     result = {}
     for dev in DEVICES:

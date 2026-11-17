@@ -521,7 +521,7 @@ def printer_usb_identity(printer_name: str, all_devices: list) -> dict:
         return {"serial": "", "serial_state": "unknown", "vid": "", "pid": "", "make": ""}
     d = cands[0]
     serial = serial_from_instance(d.get("instance", ""))
-    return {"serial": serial, "serial_state": "read" if serial else "not_exposed",
+    return {"serial": serial, "serial_state": "read" if serial else "not_exposed", "instance": d.get("instance", ""),
             "vid": d.get("vid", ""), "pid": d.get("pid", ""), "make": d.get("vendor", "")}
 
 

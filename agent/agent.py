@@ -21,6 +21,7 @@ from logging.handlers import RotatingFileHandler
 
 import apply_update
 import dns_fallback
+import usb_watch
 
 # FIRST, before any other agent module is imported: if an update was interrupted half-way (power cut, crash) put the
 # backed-up files back, so the agent never starts on a mixture of old and new code.
@@ -72,6 +73,8 @@ def main():
     singleton.acquire_or_exit()
     # Reach the server even when the internet provider's DNS answers wrongly (Jio) - see dns_fallback.py.
     dns_fallback.install()
+    # Catch devices that drop off for a second at a time, between the regular checks - see usb_watch.py.
+    usb_watch.start()
     try:
         signal.signal(signal.SIGINT, _handle_shutdown_signal)
         signal.signal(signal.SIGTERM, _handle_shutdown_signal)
