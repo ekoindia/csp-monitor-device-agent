@@ -121,3 +121,74 @@ import unittest.mock  # noqa: E402
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from datetime import timedelta  # noqa: E402
+
+from test_diagnostics import NOW  # noqa: E402
+
+
+class CrashComparison(Base):
+    """Disconnect times compared with Windows' records of the device's driver / software failing."""
+    ROW = {"name": "EPSON PLQ-22", "instance": INST, "vid": "04B8", "pid": "000D", "cm_code": 0, "problem": "", "status": "OK"}
+
+    def drops(self, minutes_ago):
+        return [(NOW - timedelta(minutes=m)).timestamp() for m in minutes_ago]
+
+    def run_it(self, drop_minutes, events=None, software=None, logs_readable=True):
+        e = ev(events=events or [])
+        if not logs_readable:
+            e["events"] = None
+        e["software"] = software if logs_readable else None
+        u = {"printer": {"drops_1h": len(drop_minutes), "drops_10m": 0, "shortest_gap_s": 5.0,
+                         "drops_24h": len(drop_minutes), "drop_times": self.drops(drop_minutes)}}
+        with unittest.mock.patch.object(usb_watch, "selective_suspend", return_value=None):
+            d = dg.analyze(health(printer=status("printer", dict(self.ROW))), {}, None, history=self.hist,
+                           evidence=e, now=NOW, usb=u)["printer"]
+        return next(f for f in d["findings"] if f["code"] == "RAPID_DISCONNECTS")
+
+    def scm_crash(self, minutes_ago, seconds=3):
+        return {"provider": "Service Control Manager", "id": 7031,
+                "t": NOW - timedelta(minutes=minutes_ago) + timedelta(seconds=seconds),
+                "msg": "The Epson Puras Service service terminated unexpectedly."}
+
+    def test_disconnects_at_the_moment_of_driver_crashes_are_blamed_on_software(self):
+        mins = [20, 25, 30, 35, 40, 45]
+        f = self.run_it(mins, events=[self.scm_crash(m) for m in mins])
+        self.assertEqual((f["state"], f["category"]), ("SOFTWARE_ISSUE", "software"))
+        self.assertIn("driver / software keeps failing", f["title"])
+        self.assertTrue(any("6 of 6 disconnects" in e for e in f["evidence"]))
+
+    def test_usb_driver_errors_naming_the_device_count_too(self):
+        mins = [20, 25, 30, 35, 40]
+        pnp = [{"provider": "Microsoft-Windows-Kernel-PnP", "id": 411, "t": NOW - timedelta(minutes=m),
+                "msg": r"Device USB\VID_04B8&PID_000D\ABC123 had a problem starting."} for m in mins]
+        self.assertEqual(self.run_it(mins, events=pnp)["category"], "software")
+
+    def test_program_crash_records_count_too(self):
+        mins = [20, 25, 30, 35, 40]
+        sw = [{"key": "epson_software", "name": "Epson printer software (Puras service)", "process": "", "installed": True,
+               "version": "1.0", "source": "service program", "running": True, "service_state": "Running", "started": [],
+               "crashes": [{"id": 1000, "t": NOW - timedelta(minutes=m)} for m in mins]}]
+        self.assertEqual(self.run_it(mins, software=sw)["category"], "software")
+
+    def test_no_error_at_those_moments_points_to_power_or_connection(self):
+        f = self.run_it([20, 25, 30, 35, 40], events=[self.scm_crash(55)])        # a crash, but not at those times
+        self.assertEqual((f["state"], f["category"]), ("SUSPECTED_HARDWARE", "connection"))
+        self.assertIn("No driver or software error was recorded", f["root_cause"])
+        self.assertIn("earthed", " ".join(f["actions"]))
+
+    def test_only_some_matching_is_mixed_and_not_blamed_on_software(self):
+        mins = [20, 25, 30, 35, 40, 45]
+        f = self.run_it(mins, events=[self.scm_crash(20)])
+        self.assertEqual(f["category"], "connection")
+        self.assertTrue(any("1 of 6 disconnects" in e for e in f["evidence"]))
+
+    def test_unreadable_logs_give_no_verdict(self):
+        f = self.run_it([20, 25, 30, 35, 40], logs_readable=False)
+        self.assertEqual(f["category"], "connection")
+        self.assertFalse(any("disconnects happened within" in e for e in f["evidence"]))
+
+    def test_very_recent_disconnects_are_not_compared_yet(self):
+        f = self.run_it([1, 2, 3, 4, 5, 6])                     # all newer than the 10-minute log refresh
+        self.assertFalse(any("disconnects happened within" in e for e in f["evidence"]))

@@ -129,6 +129,7 @@ class Watcher:
         return {"drops_10m": sum(1 for t in drops if t >= now - 600), "drops_1h": len(recent),
                 "drops_24h": len(drops), "shortest_gap_s": round(min(gaps), 1) if gaps else None,
                 "last_drop_at": max(drops) if drops else None, "watching_for_s": int(now - since),
+                "drop_times": recent[-300:],             # epoch seconds, for comparing with Windows' error records
                 "present_now": present_now}
 
     def all_stats(self, now=None):

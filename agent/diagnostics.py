@@ -384,7 +384,7 @@ def collect_events():
         "$s=(Get-Date).AddHours(-24);"
         "$a=@(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2,3;StartTime=$s} -MaxEvents 600 -ErrorAction SilentlyContinue | "
         "Where-Object { $_.ProviderName -in 'Service Control Manager','Microsoft-Windows-Kernel-PnP',"
-        "'Microsoft-Windows-USB-USBHUB3','Microsoft-Windows-UserPnp' } | "
+        "'Microsoft-Windows-USB-USBHUB3','Microsoft-Windows-USB-USBHUB','Microsoft-Windows-UserPnp' } | "
         "ForEach-Object { $m=($_.Message -replace '[\r\n]+',' '); "
         "[pscustomobject]@{P=$_.ProviderName;I=$_.Id;T=$_.TimeCreated.ToString('o');M=$m.Substring(0,[Math]::Min(300,$m.Length))} });"
         "if($a.Count -eq 0){'[]'}else{$a | ConvertTo-Json -Compress}")
@@ -457,7 +457,7 @@ WATCHED_SOFTWARE = (
     # PC that has a passbook printer or a micro-ATM attached, whatever its make. Its service stops/crashes are caught by the
     # service rules (SERVICE_KEYWORDS) and its program crashes by the Application log.
     {"key": "periservice", "device": "printer", "devices": ("printer", "microatm"), "name": "PeriService", "process": "PeriService",
-     "image": "PeriService.exe", "paths": (), "sysfiles": (), "service": r"Peri.?Service|Pinpad.?Service",
+     "image": "WindowsServiceHost.exe", "paths": (), "sysfiles": (), "service": r"Peri.?Service|Pinpad.?Service",
      "uninstall": r"Peri.?Service",
      "alt_processes": ("WindowsServiceHost",),      # real PCs run it as service "PinpadService" (C:\TCSKioskPinpad\bin\WindowsServiceHost.exe)
      "pnp_maker": "", "inf_provider": "", "tokens": (), "vids": (), "any_device": True},
@@ -471,7 +471,7 @@ WATCHED_SOFTWARE = (
      "paths": (), "sysfiles": (), "service": "", "uninstall": r"EPSON PLQ.*Scanner Driver Ver", "pnp_maker": "",
      "inf_provider": "", "tokens": ("plq",), "vids": ()},
     {"key": "epson_software", "device": "printer", "name": "Epson printer software (Puras service)",
-     "process": "", "image": "", "paths": (r"EPSON\EPuras\EPuras.exe",), "sysfiles": (),
+     "process": "", "image": "EPuras.exe", "paths": (r"EPSON\EPuras\EPuras.exe",), "sysfiles": (),
      "service": r"^EpsonPuras$|Epson Puras Service",
      "uninstall": r"EPSON.*(Status Monitor|Barcode|PLQ.*Utility|Passbook)", "pnp_maker": "", "inf_provider": "",
      "tokens": ("plq",), "vids": ()},
@@ -805,8 +805,73 @@ def _flap_finding(dev, flaps, hours):
 RAPID_DROPS_PER_HOUR = 5        # disconnects within an hour, seen by the fast watcher
 
 
-def _rapid_disconnect_finding(dev, u, suspend=None):
-    """The device dropped off and came back many times within the last hour (seen by usb_watch, not by the snapshots)."""
+CORRELATE_SECONDS = 10         # a Windows error this close to a disconnect counts as "at the same time"
+EVENT_LOG_REFRESH_SECONDS = 600  # how stale the collected Windows event records can be (see collect())
+_DEVICE_SOFTWARE_WORDS = {
+    "printer": ("epson", "puras", "pinpad", "periservice", "peri service", "spooler", "print"),
+    "microatm": ("ingenico", "pinpad", "periservice", "peri service", "llt", "telium"),
+    "biometric": ("morpho", "idemia", "rd service", "rdservice", "mantra", "l1rd"),
+    "gps": ("ch341", "ch340", "wch", "gps"),
+}
+
+
+def _software_error_times(dev, status, ctx):
+    """[(time, what)] of Windows' records of the device's driver / software failing, from evidence already collected
+    (no extra Windows query). None when the Windows logs could not be read at all."""
+    ev = ctx["evidence"]
+    if ev.get("events") is None and ev.get("software") is None:
+        return None
+    row = status.get("_row") or {}
+    words = _DEVICE_SOFTWARE_WORDS.get(dev, ())
+    ids = [x.lower() for x in (("vid_" + row["vid"]) if row.get("vid") else "", (row.get("instance") or "")) if x]
+    out = []
+    for e in ev.get("events") or []:
+        msg, prov = (e.get("msg") or "").lower(), (e.get("provider") or "")
+        if not e.get("t"):
+            continue
+        if prov == "Service Control Manager" and e.get("id") in SERVICE_ERROR_EVENTS and any(w in msg for w in words):
+            out.append((e["t"], f"service error (event {e.get('id')})"))
+        elif prov != "Service Control Manager" and any(i in msg for i in ids):
+            out.append((e["t"], f"driver / USB error ({prov.replace('Microsoft-Windows-', '')} {e.get('id')})"))
+    for p in ev.get("software") or []:
+        sw = SOFTWARE_BY_KEY.get(p.get("key"))
+        if sw and dev in sw_devices(sw):
+            out += [(c["t"], f"{sw['name']} crashed") for c in p.get("crashes") or [] if c.get("t")]
+    if dev == "printer":
+        name = (status.get("resolved_name") or row.get("name") or "").lower()
+        out += [(e["t"], "print failure") for e in ev.get("print_errors") or [] if e.get("t") and name and name in e["msg"].lower()]
+    return out
+
+
+def _correlate_disconnects(dev, u, status, ctx):
+    """Were the disconnects at the same moments as the device's driver / software failing?
+    -> {"matched", "total", "verdict": software / hardware / mixed / unknown, "examples": [...]} or None."""
+    if not u or not u.get("drop_times"):
+        return None
+    errors = _software_error_times(dev, status, ctx)
+    # Windows' logs are re-read every 10 minutes: only compare disconnects old enough for their records to be in
+    # (otherwise a missing record would wrongly look like "no software error").
+    cutoff = ctx["now"] - timedelta(seconds=EVENT_LOG_REFRESH_SECONDS)
+    drops = [d for d in (datetime.fromtimestamp(t, tz=timezone.utc) for t in u["drop_times"]) if d <= cutoff]
+    if len(drops) < 3:
+        return {"matched": 0, "total": len(drops), "verdict": "unknown", "examples": []}
+    if errors is None:
+        return {"matched": 0, "total": len(drops), "verdict": "unknown", "examples": []}
+    matched, examples = 0, []
+    for d in drops:
+        near = [(abs((t - d).total_seconds()), what) for t, what in errors if abs((t - d).total_seconds()) <= CORRELATE_SECONDS]
+        if near:
+            matched += 1
+            if len(examples) < 3:
+                examples.append(f"{_iso(d)}: {min(near)[1]}")
+    share = matched / len(drops)
+    verdict = "software" if matched >= 3 and share >= 0.5 else "hardware" if matched == 0 else "mixed"
+    return {"matched": matched, "total": len(drops), "verdict": verdict, "examples": examples}
+
+
+def _rapid_disconnect_finding(dev, u, suspend=None, correlation=None):
+    """The device dropped off and came back many times within the last hour (seen by usb_watch, not by the snapshots).
+    `correlation` (from _correlate_disconnects) says whether the device's driver / software failed at the same moments."""
     if not u or (u.get("drops_1h") or 0) < RAPID_DROPS_PER_HOUR:
         return None
     if suspend is None:
@@ -823,16 +888,41 @@ def _rapid_disconnect_finding(dev, u, suspend=None):
         evidence.append("Windows 'USB selective suspend' is ON on this PC (Windows may switch USB devices off to save power)")
     elif suspend is not None:
         evidence.append("Windows 'USB selective suspend' is off on this PC")
+    c = correlation or {}
+    if c.get("verdict") in ("software", "hardware", "mixed"):
+        evidence.append(f"{c['matched']} of {c['total']} disconnects happened within {CORRELATE_SECONDS} seconds of the "
+                        f"{LABEL[dev]}'s driver or software failing (Windows event records compared)")
+        evidence += [f"At the same moment: {x}" for x in c.get("examples") or []]
+    if c.get("verdict") == "software":
+        return finding(
+            "RAPID_DISCONNECTS", dev, "SOFTWARE_ISSUE",
+            f"The {LABEL[dev]} keeps disconnecting because its driver / software keeps failing ({n} times in the last hour)",
+            f"The {LABEL[dev]} keeps dropping off and coming back every few seconds, so it cannot be used reliably "
+            "(prints or transactions fail half-way).",
+            "The disconnects happen at the same moments as the device's driver or software (for example the Epson "
+            "service or PeriService) crashing or reporting an error on this PC. The cause is software on this PC, not "
+            "the device, the cable or the USB port: the device works on other PCs.",
+            "likely", [e for e in evidence if e],
+            ["Check Programs and Features for TWO drivers / packages for the same device (for example an old and a new "
+             "Epson PLQ driver) - keep only the approved one.",
+             "Repair or reinstall the device's approved driver and software package, then restart the PC.",
+             "If it continues, send the support team the times listed above (Windows Event Viewer has the details)."],
+            blocks=True, category="software")
     return finding(
         "RAPID_DISCONNECTS", dev, "SUSPECTED_HARDWARE",
         f"The {LABEL[dev]} keeps disconnecting and reconnecting ({n} times in the last hour)",
         f"The {LABEL[dev]} keeps dropping off and coming back every few seconds, so it cannot be used reliably "
         "(prints or transactions fail half-way).",
-        "An unstable USB connection on this PC. If the same device works on another PC and changing the port did not "
-        "help, the cause is this PC: USB power saving, a weak USB power supply / front-panel ports, the PC's USB "
-        "controller, or a driver that keeps resetting the device. Otherwise the cable or the device itself.",
+        ("No driver or software error was recorded at the moments it disconnected, so the software is not the cause: "
+         "it points to power or connection - USB power saving, the device's power supply / earthing (a printer on a "
+         "different or unearthed socket), the cable, or the device itself."
+         if c.get("verdict") == "hardware" else
+         "An unstable USB connection on this PC. If the same device works on another PC and changing the port did not "
+         "help, the cause is this PC: USB power saving, the device's power supply / earthing, the PC's USB "
+         "controller, or a driver that keeps resetting the device. Otherwise the cable or the device itself."),
         "confirmed", evidence,
-        ["Connect the device to a USB port at the BACK of the PC (directly on the motherboard), not the front panel or a hub.",
+        ["Plug the device's power cable into the same (earthed) socket or extension board as the PC." if c.get("verdict") == "hardware" else "",
+         "Connect the device to a USB port at the BACK of the PC (directly on the motherboard), not the front panel or a hub.",
          "Try a different USB cable.",
          "If 'USB selective suspend' is ON: Control Panel -> Power Options -> Change plan settings -> Change advanced "
          "power settings -> USB settings -> USB selective suspend -> Disabled.",
@@ -1355,7 +1445,8 @@ def diagnose_device(dev, status, ctx):
         if present and ev.get(source) is None and dev in ("biometric", "microatm", "printer"):
             not_checked.append(text)
 
-    rapid = _rapid_disconnect_finding(dev, (ctx.get("usb") or {}).get(dev))
+    rapid = _rapid_disconnect_finding(dev, (ctx.get("usb") or {}).get(dev),
+                                      correlation=_correlate_disconnects(dev, (ctx.get("usb") or {}).get(dev), status, ctx))
     if rapid:
         # the fast watcher saw what a 5-minute snapshot cannot: replace the snapshot's guess with the real pattern
         findings = [f for f in findings if f["code"] not in ("REPEATED_DISCONNECTS", "NOT_CONNECTED")] + [rapid]
