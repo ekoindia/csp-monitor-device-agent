@@ -328,17 +328,24 @@ class PrinterSoftwareCrashes(Base):
         return self.run_dx(health(printer=plq_status()), evidence(printers=[PRN], software=software))["printer"]
 
     def test_an_epson_puras_crash_today_is_a_passbook_printer_problem(self):
-        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30])])
+        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30], running=False)])
         f = next(f for f in d["findings"] if f["code"] == "SOFTWARE_CRASHED")
         self.assertEqual(f["title"], "The passbook printer software (Epson printer software (Puras service)) crashed recently")
         self.assertIn("passbook", " ".join(f["actions"]))
 
     def test_repeated_crashes_are_unstable(self):
-        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30, 600, 3000])])
+        d = self.printer([self.sw("epson_software", "Epson printer software (Puras service)", [30, 600, 3000], running=False)])
         self.assertIn("SOFTWARE_UNSTABLE", [f["code"] for f in d["findings"]])
 
+    def test_periservice_running_now_with_crashes_earlier_in_the_week_is_not_a_problem(self):
+        # field case: 6 crashes in 7 days, last 22 h ago, but PeriService running fine now
+        d = self.printer([self.sw("periservice", "PeriService", [22 * 60, 30 * 60, 50 * 60, 70 * 60, 90 * 60, 120 * 60],
+                                  process="PeriService")])
+        self.assertFalse([f for f in d["findings"] if f["code"].startswith("SOFTWARE_")])
+        self.assertTrue([n for n in d["notes"] if "PeriService is running right now" in n])
+
     def test_a_periservice_crash_shows_on_the_printer_and_the_micro_atm(self):
-        peri = self.sw("periservice", "PeriService", [20], process="PeriService")
+        peri = self.sw("periservice", "PeriService", [20], process="PeriService", running=False)
         r = dh._enrich_device("Ingenico Move 2500", {"Status": "OK", "Class": "Ports", "InstanceId": r"USB\VID_0B00&PID_0071\1"})
         e = evidence(printers=[PRN], software=[peri])
         d = self.run_dx(health(printer=plq_status(), microatm=status("microatm", r)), e)

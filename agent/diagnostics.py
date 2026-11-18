@@ -484,7 +484,9 @@ def sw_devices(sw):
 MICROATM_SOFTWARE = tuple(s for s in WATCHED_SOFTWARE if "microatm" in sw_devices(s))      # kept for the micro-ATM crash watch
 SOFTWARE_BY_KEY = {s["key"]: s for s in WATCHED_SOFTWARE}
 SOFTWARE_LOOKBACK_DAYS = 7
-SOFTWARE_UNSTABLE_CRASHES = 3          # crashes/hangs within the look-back = "keeps crashing"
+SOFTWARE_UNSTABLE_CRASHES = 3          # crashes/hangs within the look-back = "keeps crashing" (only while it is NOT running)
+SOFTWARE_FLAPPING_MINUTES = 60         # running now, but crashed this often in the last hour = crashing right now
+SOFTWARE_FLAPPING_CRASHES = 2
 _NAME_OK = re.compile(r"[A-Za-z0-9_.\-]{0,60}")
 _REGEX_OK = re.compile(r"[A-Za-z0-9 .*^$()|+?\\_\-]{0,80}")
 _PATH_OK = re.compile(r"[A-Za-z0-9_.\\\- ()]{1,80}")
@@ -1278,6 +1280,8 @@ _SW_KIND = {"microatm": ("micro-ATM software", "micro-ATM transactions may fail"
 def _software_findings(ctx, dev="microatm"):
     """The device's vendor software (micro-ATM: Ingenico LLT, PeriService; passbook printer: Epson Puras, PeriService):
     report crashes/hangs the Windows event log recorded.
+    Judged on the software's PRESENT condition: if it is running right now, earlier crashes (Windows restarts a service
+    by itself) are only a note - except when it crashed again and again in the last hour (crashing right now).
     Report-only: "not running" is information, never a fault (the software may simply not be in use), and nothing is
     ever restarted automatically (it could interrupt a customer's transaction).
     -> (findings, notes, checked). Silent when the evidence is missing or the software is not on this PC."""
@@ -1310,7 +1314,28 @@ def _software_findings(ctx, dev="microatm"):
                     f"The most recent was {_ago(last, now)}" if last else "",
                     (f"{label} is open right now" if p.get("running") else f"{label} is not open right now")
                     if is_program else (f"{label} is running right now" if p.get("running") else f"{label} is not running right now")]
-        if len(crashes) >= SOFTWARE_UNSTABLE_CRASHES:
+        last_hour = [c for c in crashes if c["t"] >= now - timedelta(minutes=SOFTWARE_FLAPPING_MINUTES)]
+        if p.get("running") and len(last_hour) >= SOFTWARE_FLAPPING_CRASHES:
+            f = finding(
+                "SOFTWARE_UNSTABLE", dev, "SOFTWARE_ISSUE", f"The {kind} ({label}) keeps crashing right now",
+                f"{label} stopped unexpectedly {len(last_hour)} times in the last hour, so {impact}.",
+                "The program keeps crashing and being restarted (a damaged install, a conflict with other software, or a "
+                "problem underneath it). The device is not the cause: Windows still sees it.",
+                "confirmed", evidence,
+                ["Restart the PC once, then check whether it stays stable.",
+                 "Do not repeat a payment if one was in progress when it crashed: check its status first." if dev == "microatm"
+                 else "Check the passbook entry that was being printed when it crashed before printing it again.",
+                 f"If it still crashes, repair or reinstall {label} from {source} only (not copies from unknown sources).",
+                 "Tell the support team the crash times listed above."],
+                category="software")
+            f["min_severity"] = "medium"
+            findings.append(f)
+        elif p.get("running"):
+            if crashes:                                           # working now: past crashes are history, not a problem
+                notes.append(f"{label} is running right now. Earlier, Windows recorded it crashing or hanging "
+                             f"{len(crashes)} time(s) in the last {SOFTWARE_LOOKBACK_DAYS} days (last {_ago(last, now)}); "
+                             f"it restarted and is working, so this is not a current problem.")
+        elif len(crashes) >= SOFTWARE_UNSTABLE_CRASHES:
             f = finding(
                 "SOFTWARE_UNSTABLE", dev, "SOFTWARE_ISSUE", f"The {kind} ({label}) keeps crashing",
                 f"{label} stopped unexpectedly {len(crashes)} times in {SOFTWARE_LOOKBACK_DAYS} days, so {impact}.",

@@ -55,21 +55,30 @@ class SoftwareCheck(Base):
         self.assertTrue([n for n in d["notes"] if "not open right now" in n])
 
     def test_one_recent_crash_is_reported_with_windows_evidence(self):
-        d = self.dx([program(crashes=[(1000, 2)])])
+        d = self.dx([program(running=False, crashes=[(1000, 2)])])
         f = d["findings"][0]
         self.assertEqual((f["code"], f["state"], f["confidence"]), ("SOFTWARE_CRASHED", "SOFTWARE_ISSUE", "confirmed"))
         self.assertEqual(d["health_state"], "SOFTWARE_ISSUE")
         self.assertTrue([e for e in f["evidence"] if "1 crash" in e])
         self.assertTrue([a for a in f["actions"] if "Do not repeat a payment" in a])
 
-    def test_a_crash_while_the_software_is_closed_matters_more_than_while_it_is_open(self):
-        open_ = self.dx([program(running=True, crashes=[(1000, 2)])])["findings"][0]["severity"]
+    def test_judged_on_the_present_condition_running_now_means_past_crashes_are_only_a_note(self):
+        d = self.dx([program(running=True, crashes=[(1000, 2), (1000, 22), (1000, 50), (1002, 100)])])
+        self.assertEqual((d["health_state"], d["findings"]), ("HEALTHY", []))
+        self.assertTrue([n for n in d["notes"] if "running right now" in n and "not a current problem" in n])
         closed = self.dx([program(running=False, crashes=[(1000, 2)])])["findings"][0]["severity"]
-        self.assertEqual(open_, "low")
         self.assertIn(closed, ("medium", "high", "critical"))
 
+    def test_running_but_crashing_again_and_again_in_the_last_hour_is_a_present_problem(self):
+        p = program(running=True)
+        p["crashes"] = [{"id": 1000, "t": NOW - timedelta(minutes=m)} for m in (5, 25)]
+        f = self.dx([p])["findings"][0]
+        self.assertEqual(f["code"], "SOFTWARE_UNSTABLE")
+        self.assertIn("right now", f["title"])
+        self.assertIn(f["severity"], ("medium", "high", "critical"))
+
     def test_three_crashes_in_a_week_is_flagged_as_unstable(self):
-        d = self.dx([program(crashes=[(1000, 5), (1002, 50), (1000, 120)])])
+        d = self.dx([program(running=False, crashes=[(1000, 5), (1002, 50), (1000, 120)])])
         f = d["findings"][0]
         self.assertEqual((f["code"], f["state"]), ("SOFTWARE_UNSTABLE", "SOFTWARE_ISSUE"))
         self.assertIn(f["severity"], ("medium", "high", "critical"))
@@ -77,21 +86,21 @@ class SoftwareCheck(Base):
         self.assertTrue([a for a in f["actions"] if "official SBI / Ingenico package" in a])
 
     def test_old_crashes_alone_are_only_a_note(self):
-        d = self.dx([program(crashes=[(1000, 72), (1002, 100)])])
+        d = self.dx([program(running=False, crashes=[(1000, 72), (1002, 100)])])
         self.assertEqual((d["health_state"], d["findings"]), ("HEALTHY", []))
         self.assertTrue([n for n in d["notes"] if "none in the last 24 hours" in n])
 
     def test_a_crashing_program_is_reported_even_when_the_device_is_unplugged(self):
-        d = self.dx([program(crashes=[(1000, 2)])], present=False)
+        d = self.dx([program(running=False, crashes=[(1000, 2)])], present=False)
         self.assertEqual({f["code"] for f in d["findings"]}, {"NOT_CONNECTED", "SOFTWARE_CRASHED"})
 
     def test_software_findings_never_offer_an_automatic_fix(self):
         for crashes in ([(1000, 2)], [(1000, 5), (1002, 50), (1000, 120)]):
-            for f in self.dx([program(crashes=crashes)])["findings"]:
+            for f in self.dx([program(running=False, crashes=crashes)])["findings"]:
                 self.assertIsNone(f["auto_fix"])
 
     def test_the_result_is_json_serialisable_and_other_devices_are_untouched(self):
-        out = self.run_dx(atm_health(), evidence(program(crashes=[(1000, 2)])))
+        out = self.run_dx(atm_health(), evidence(program(running=False, crashes=[(1000, 2)])))
         json.dumps(out)
         self.assertEqual(out["biometric"]["findings"], [])
 
