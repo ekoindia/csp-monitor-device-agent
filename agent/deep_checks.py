@@ -31,7 +31,11 @@ import threading
 import time
 
 RD_PORTS = tuple(range(11100, 11121))
-_RD_TIMEOUT = 0.6
+# How long to wait for an RD service's answer. Some (Morpho especially) take 1-2 s to answer the first question
+# after sitting idle, as they wake the scanner first - more on a slow 4 GB PC. A 0.6 s wait wrongly reported a
+# working-but-slow RD service as "running but not answering", so wait 3 s, and ask once more before giving up.
+_RD_TIMEOUT = 3.0
+_RD_RETRY_PAUSE = 1.0
 _NMEA_BAUDS = (9600, 4800, 38400, 115200)   # common NMEA speeds, most likely first
 _NMEA_SECONDS_PER_BAUD = 2.0
 _NMEA_PS_TIMEOUT = 25
@@ -112,13 +116,20 @@ def probe_rd_services() -> list:
     """Every RD service currently answering on this PC. Windows does NOT
     refuse a closed local port instantly (each one costs the full timeout),
     so all 21 ports are probed in parallel - ~one timeout in total instead
-    of 21. Never raises."""
-    try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(RD_PORTS)) as pool:
-            results = list(pool.map(_probe_one_rd_port, RD_PORTS))
-    except Exception:
-        return []
-    return [r for r in results if r]
+    of 21. When nothing answers, asks once more after a short pause (the first
+    question may only have woken a slow, idle RD service), so "not answering"
+    means two unanswered tries. Never raises."""
+    for attempt in range(2):
+        if attempt:
+            time.sleep(_RD_RETRY_PAUSE)
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(RD_PORTS)) as pool:
+                results = [r for r in pool.map(_probe_one_rd_port, RD_PORTS) if r]
+        except Exception:
+            return []
+        if results:
+            return results
+    return []
 
 
 def _rd_name(service: dict) -> str:

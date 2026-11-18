@@ -150,6 +150,38 @@ class BiometricRdCheckTests(unittest.TestCase):
             self.assertEqual(dc.apply_biometric_rd_check(dict(BIO_OK)), BIO_OK)
 
 
+class RdProbeWaitTests(unittest.TestCase):
+    """A slow, idle RD service (field case: Morpho on a 4 GB PC) must not be reported as "not answering"."""
+
+    def test_the_wait_is_long_enough_for_a_slow_rd_service(self):
+        self.assertGreaterEqual(dc._RD_TIMEOUT, 2.0)
+
+    def test_no_answer_on_the_first_try_asks_once_more(self):
+        calls = []
+
+        def probe(port):
+            calls.append(port)
+            if len(calls) > len(dc.RD_PORTS) and port == 11100:
+                return {"status": "READY", "info": "Morpho", "port": 11100}
+            return None
+        with mock.patch.object(dc, "_probe_one_rd_port", side_effect=probe), mock.patch.object(dc, "_RD_RETRY_PAUSE", 0):
+            out = dc.probe_rd_services()
+        self.assertEqual([r["status"] for r in out], ["READY"])
+        self.assertEqual(len(calls), 2 * len(dc.RD_PORTS))
+
+    def test_an_answer_on_the_first_try_is_not_asked_again(self):
+        with mock.patch.object(dc, "_probe_one_rd_port",
+                               side_effect=lambda p: {"status": "NOTREADY", "info": "", "port": p} if p == 11100 else None) as m:
+            out = dc.probe_rd_services()
+        self.assertEqual(len(out), 1)
+        self.assertEqual(m.call_count, len(dc.RD_PORTS))
+
+    def test_two_unanswered_tries_mean_no_answer(self):
+        with mock.patch.object(dc, "_probe_one_rd_port", return_value=None) as m, mock.patch.object(dc, "_RD_RETRY_PAUSE", 0):
+            self.assertEqual(dc.probe_rd_services(), [])
+        self.assertEqual(m.call_count, 2 * len(dc.RD_PORTS))
+
+
 class NmeaParsingTests(unittest.TestCase):
     def test_fix_and_satellite_count(self):
         self.assertEqual(dc.parse_nmea(GGA_FIX), {"data": True, "fix": True, "satellites": 8})
