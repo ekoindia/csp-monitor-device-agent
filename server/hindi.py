@@ -128,7 +128,7 @@ EXACT = {
 
     # --- sidebar / top bar (base.html) ---
     "Console": "कंसोल", "Agent Updates": "एजेंट अपडेट", "Software": "सॉफ्टवेयर", "Diagnosis Outcomes": "जाँच के नतीजे",
-    "Email Campaigns": "ईमेल कैंपेन", "Device Sales": "डिवाइस बिक्री", "Enrollments": "नए CSP जोड़ना", "API Keys": "API कुंजियाँ", "Audit Log": "ऑडिट लॉग",
+    "Email Campaigns": "ईमेल कैंपेन", "Device Sales": "डिवाइस बिक्री", "WhatsApp campaigns": "व्हाट्सऐप कैंपेन", "Enrollments": "नए CSP जोड़ना", "API Keys": "API कुंजियाँ", "Audit Log": "ऑडिट लॉग",
     "Monitor": "निगरानी", "Manage": "प्रबंधन", "Logout": "लॉग आउट", "Collapse": "छोटा करें",
     "Operations console": "ऑपरेशंस कंसोल",
 
@@ -749,4 +749,257 @@ EXACT.update({
 })
 _PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
     (r"Windows sees the USB device '(.+)' \(USB (.+), status (.+)\)", "Windows को USB डिवाइस '{}' दिख रहा है (USB {}, स्थिति {})"),
+]]
+
+EXACT.update({'Fixes': 'सुधार', 'Fixes reported': 'बताए गए सुधार', 'I fixed this': 'मैंने इसे ठीक किया', 'Fixed it?': 'ठीक किया?', 'What did you do?': 'आपने क्या किया?', 'Choose...': 'चुनें...', 'Short note (optional)': 'छोटा नोट (वैकल्पिक)', 'Short note': 'छोटा नोट', 'Record the fix': 'सुधार दर्ज करें', 'The agent re-checks the device, and this page then shows whether the problem really cleared.': 'एजेंट डिवाइस को दोबारा जाँचता है, और फिर यह पेज दिखाता है कि समस्या सच में दूर हुई या नहीं।', 'Restarted a service or the app': 'सर्विस या ऐप दोबारा चालू किया', 'Re-plugged the device or changed the cable / port': 'डिवाइस दोबारा लगाया या केबल / पोर्ट बदला', 'Replaced the device': 'डिवाइस बदला', 'Installed or repaired the driver / software': 'ड्राइवर / सॉफ़्टवेयर इंस्टॉल या ठीक किया', 'Changed a setting': 'कोई सेटिंग बदली', 'Guided the CSP over a call or remote session': 'कॉल या रिमोट सेशन पर CSP को गाइड किया', 'Something else (see note)': 'कुछ और (नोट देखें)', 'Confirmed by system': 'सिस्टम ने पुष्टि की', 'Cleared before it was reported': 'बताने से पहले ही दूर हो चुकी थी', 'Waiting for the agent to re-check': 'एजेंट की दोबारा जाँच का इंतज़ार', 'Reported fixed, but the problem is still showing': 'ठीक बताया गया, पर समस्या अब भी दिख रही है', 'Thank you. It is recorded. The agent will re-check and the dashboard will show whether the problem cleared.': 'धन्यवाद। यह दर्ज हो गया। एजेंट दोबारा जाँचेगा और डैशबोर्ड दिखाएगा कि समस्या दूर हुई या नहीं।', 'That problem has already cleared, so there is nothing left to mark.': 'यह समस्या पहले ही दूर हो चुकी है, इसलिए कुछ दर्ज करने को नहीं है।', 'You have already marked this problem as fixed.': 'आप इस समस्या को पहले ही ठीक बता चुके हैं।', 'Choose what you did to fix it.': 'चुनें कि आपने इसे ठीक करने के लिए क्या किया।', 'That problem was not found.': 'यह समस्या नहीं मिली।', 'Reported fixed, still showing': 'ठीक बताया, अब भी दिख रही'})
+
+# ------------------------------------------------------------- device keeps disconnecting (fast watcher, agent 2.4.2)
+EXACT.update({
+    "Watched twice a second by the agent; a normal device never disconnects by itself":
+        "एजेंट हर आधे सेकंड में जाँचता है; सही डिवाइस अपने-आप कभी नहीं हटता",
+    "Windows 'USB selective suspend' is ON on this PC (Windows may switch USB devices off to save power)":
+        "इस PC पर Windows का 'USB selective suspend' चालू है (बिजली बचाने के लिए Windows USB डिवाइस बंद कर सकता है)",
+    "Windows 'USB selective suspend' is off on this PC": "इस PC पर Windows का 'USB selective suspend' बंद है",
+    "Connect the device to a USB port at the BACK of the PC (directly on the motherboard), not the front panel or a hub.":
+        "डिवाइस को PC के पीछे वाले USB पोर्ट (सीधे मदरबोर्ड) में लगाएँ, आगे वाले पोर्ट या हब में नहीं।",
+    "Try a different USB cable.": "दूसरी USB केबल लगाकर देखें।",
+    "If it still drops off, the PC's USB hardware or power supply needs checking (the device works on other PCs).":
+        "अगर फिर भी हटता रहे, तो PC के USB हार्डवेयर या पावर सप्लाई की जाँच करवाएँ (डिवाइस दूसरे PC पर चलता है)।",
+    "Disconnects between checks (device presence watched twice a second, read-only)":
+        "जाँचों के बीच डिवाइस का हटना (हर आधे सेकंड में देखा जाता है, सिर्फ़ पढ़ा जाता है)",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The (.+) keeps disconnecting and reconnecting \((\d+) times in the last hour\)",
+     "{} बार-बार हट रहा है और फिर जुड़ रहा है (पिछले एक घंटे में {} बार)"),
+    (r"Disconnected and reconnected (\d+) times in the last hour \((\d+) in the last 10 minutes\)",
+     "पिछले एक घंटे में {} बार हटा और फिर जुड़ा (पिछले 10 मिनट में {} बार)"),
+    (r"Shortest time between two disconnects: (.+) seconds", "दो बार हटने के बीच सबसे कम समय: {} सेकंड"),
+    (r"The (.+) keeps dropping off and coming back every few seconds, so it cannot be used reliably \(prints or transactions fail half-way\)\.",
+     "{} हर कुछ सेकंड में हट जाता है और फिर जुड़ जाता है, इसलिए भरोसे से काम नहीं करता (प्रिंट या लेन-देन बीच में फेल हो जाते हैं)।"),
+]]
+
+# ------------------------------------------------------------- disconnects compared with driver / software crashes (2.4.3)
+EXACT.update({
+    "The disconnects happen at the same moments as the device's driver or software (for example the Epson service or PeriService) crashing or reporting an error on this PC. The cause is software on this PC, not the device, the cable or the USB port: the device works on other PCs.":
+        "डिवाइस ठीक उन्हीं पलों पर हट रहा है जब इस PC पर उसका ड्राइवर या सॉफ़्टवेयर (जैसे Epson सर्विस या PeriService) क्रैश होता है या एरर देता है। "
+        "कारण इस PC का सॉफ़्टवेयर है, डिवाइस, केबल या USB पोर्ट नहीं: डिवाइस दूसरे PC पर चलता है।",
+    "No driver or software error was recorded at the moments it disconnected, so the software is not the cause: it points to power or connection - USB power saving, the device's power supply / earthing (a printer on a different or unearthed socket), the cable, or the device itself.":
+        "जिन पलों पर डिवाइस हटा, उस समय कोई ड्राइवर या सॉफ़्टवेयर एरर दर्ज नहीं हुआ, इसलिए कारण सॉफ़्टवेयर नहीं है: "
+        "यह बिजली या कनेक्शन की ओर इशारा करता है - USB पावर सेविंग, डिवाइस की पावर सप्लाई / अर्थिंग (प्रिंटर अलग या बिना अर्थ वाले सॉकेट में), केबल, या खुद डिवाइस।",
+    "Plug the device's power cable into the same (earthed) socket or extension board as the PC.":
+        "डिवाइस की पावर केबल उसी (अर्थ वाले) सॉकेट या एक्सटेंशन बोर्ड में लगाएँ जिसमें PC लगा है।",
+    "Check Programs and Features for TWO drivers / packages for the same device (for example an old and a new Epson PLQ driver) - keep only the approved one.":
+        "Programs and Features में देखें कि एक ही डिवाइस के दो ड्राइवर / पैकेज तो नहीं हैं (जैसे पुराना और नया Epson PLQ ड्राइवर) - सिर्फ़ मंज़ूर वाला रखें।",
+    "Repair or reinstall the device's approved driver and software package, then restart the PC.":
+        "डिवाइस का मंज़ूर ड्राइवर और सॉफ़्टवेयर पैकेज रिपेयर या दोबारा इंस्टॉल करें, फिर PC रीस्टार्ट करें।",
+    "If it continues, send the support team the times listed above (Windows Event Viewer has the details).":
+        "फिर भी जारी रहे, तो ऊपर लिखे समय सपोर्ट टीम को भेजें (पूरा विवरण Windows Event Viewer में है)।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The (.+) keeps disconnecting because its driver / software keeps failing \((\d+) times in the last hour\)",
+     "{} बार-बार हट रहा है क्योंकि उसका ड्राइवर / सॉफ़्टवेयर बार-बार फेल हो रहा है (पिछले एक घंटे में {} बार)"),
+    (r"(\d+) of (\d+) disconnects happened within (\d+) seconds of the (.+)'s driver or software failing \(Windows event records compared\)",
+     "{1} में से {0} बार डिवाइस का हटना {3} के ड्राइवर या सॉफ़्टवेयर के फेल होने के {2} सेकंड के अंदर हुआ (Windows इवेंट रिकॉर्ड से मिलाया गया)"),
+    (r"At the same moment: (.+)", "उसी समय: {}"),
+]]
+
+# ------------------------------------------------------------- passbook printer software crashes (2.4.5)
+EXACT.update({
+    "Check the passbook entry that was being printed when it crashed before printing it again.":
+        "दोबारा प्रिंट करने से पहले वह पासबुक एंट्री जाँच लें जो क्रैश के समय प्रिंट हो रही थी।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The passbook printer software \((.+)\) crashed recently", "पासबुक प्रिंटर का सॉफ़्टवेयर ({}) हाल ही में क्रैश हुआ"),
+    (r"The passbook printer software \((.+)\) keeps crashing", "पासबुक प्रिंटर का सॉफ़्टवेयर ({}) बार-बार क्रैश हो रहा है"),
+    (r"(.+) stopped unexpectedly (\d+) times in (\d+) days, so passbook printing may fail\.",
+     "{0} {2} दिनों में {1} बार अचानक बंद हुआ, इसलिए पासबुक प्रिंटिंग फेल हो सकती है।"),
+    (r"Try a passbook print\. If it fails, restart the PC \(this restarts (.+)\)\.",
+     "एक पासबुक प्रिंट करके देखें। फेल हो, तो PC रीस्टार्ट करें (इससे {} फिर से चालू हो जाएगा)।"),
+    (r"(.+) is running right now", "{} अभी चल रहा है"),
+    (r"(.+) is not running right now", "{} अभी नहीं चल रहा"),
+]]
+EXACT.update({'For example: changed the USB cable and restarted the scanner service': 'उदाहरण: USB केबल बदली और स्कैनर सर्विस दोबारा चालू की'})
+EXACT.update({'New problem detected': 'नई समस्या मिली', 'New problems detected': 'नई समस्याएँ मिलीं', 'Still not resolved': 'अब भी हल नहीं हुई', 'problems still open': 'समस्याएँ अभी खुली हैं', 'View problems': 'समस्याएँ देखें', 'Remind me later': 'बाद में याद दिलाएँ', 'Close': 'बंद करें', 'New': 'नई', 'more': 'और', 'Remind me every': 'हर बार याद दिलाएँ:', 'min': 'मिनट', 'hour': 'घंटा', 'hours': 'घंटे', 'Possible outage': 'संभावित आउटेज', 'Also show desktop alerts': 'डेस्कटॉप अलर्ट भी दिखाएँ'})
+
+# ------------------------------------------------------------- software judged on its present condition (2.4.6)
+EXACT.update({
+    "Restart the PC once, then check whether it stays stable.": "PC एक बार रीस्टार्ट करें, फिर देखें कि यह ठीक से चलता रहता है या नहीं।",
+    "The program keeps crashing and being restarted (a damaged install, a conflict with other software, or a "
+    "problem underneath it). The device is not the cause: Windows still sees it.":
+        "प्रोग्राम बार-बार क्रैश होकर फिर से चालू हो रहा है (खराब इंस्टॉलेशन, किसी दूसरे सॉफ़्टवेयर से टकराव, या नीचे की कोई समस्या)। "
+        "डिवाइस इसका कारण नहीं है: Windows उसे अभी भी देख रहा है।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The passbook printer software \((.+)\) keeps crashing right now", "पासबुक प्रिंटर का सॉफ़्टवेयर ({}) अभी बार-बार क्रैश हो रहा है"),
+    (r"The micro-ATM software \((.+)\) keeps crashing right now", "माइक्रो-ATM सॉफ्टवेयर ({}) अभी बार-बार क्रैश हो रहा है"),
+    (r"(.+) stopped unexpectedly (\d+) times in the last hour, so passbook printing may fail\.",
+     "{0} पिछले एक घंटे में {1} बार अचानक बंद हुआ, इसलिए पासबुक प्रिंटिंग फेल हो सकती है।"),
+    (r"(.+) stopped unexpectedly (\d+) times in the last hour, so micro-ATM transactions may fail\.",
+     "{0} पिछले एक घंटे में {1} बार अचानक बंद हुआ, इसलिए माइक्रो-ATM ट्रांज़ैक्शन फेल हो सकते हैं।"),
+    (r"(.+) is running right now\. Earlier, Windows recorded it crashing or hanging (\d+) time\(s\) in the last (\d+) days "
+     r"\(last (.+)\); it restarted and is working, so this is not a current problem\.",
+     "{0} अभी चल रहा है। पिछले {2} दिनों में Windows ने इसे {1} बार क्रैश/हैंग होते दर्ज किया था (आखिरी बार {3}); "
+     "यह फिर से चालू होकर काम कर रहा है, इसलिए यह अभी की समस्या नहीं है।"),
+]]
+
+EXACT.update({"Fix it": "ठीक करें"})
+
+
+# Passbook printer: failures the passbook printing program itself logged (agent 2.4.8), Windows offline status, Puras service.
+EXACT.update({
+    "Windows shows the printer as offline": "Windows में प्रिंटर ऑफ़लाइन दिख रहा है",
+    "Windows shows the printer as stopped": "Windows में प्रिंटर रुका हुआ दिख रहा है",
+    "Passbook printer: the printing program could not open the printer port": "पासबुक प्रिंटर: प्रिंट करने वाला प्रोग्राम प्रिंटर का पोर्ट नहीं खोल पाया",
+    "The program that prints the passbook tried to open the printer's port and could not.":
+        "पासबुक प्रिंट करने वाले प्रोग्राम ने प्रिंटर का पोर्ट खोलने की कोशिश की, पर खुला नहीं।",
+    "The port is busy (another program or a second copy of the banking application holds it), the printer moved to another USB port, or the printer lost power or its cable for a moment.":
+        "पोर्ट व्यस्त है (कोई दूसरा प्रोग्राम या बैंकिंग ऐप की दूसरी कॉपी उसे पकड़े है), प्रिंटर दूसरे USB पोर्ट पर चला गया, या प्रिंटर की बिजली या केबल कुछ पल के लिए गई।",
+    "Close any other program that may use the passbook printer, and make sure the banking application is open only once.":
+        "पासबुक प्रिंटर इस्तेमाल करने वाला कोई दूसरा प्रोग्राम बंद करें, और देखें कि बैंकिंग ऐप सिर्फ़ एक बार खुला है।",
+    "Switch the printer off and on, and plug its cable into the same USB port directly on the PC (not a hub).":
+        "प्रिंटर बंद करके फिर चालू करें, और उसकी केबल PC के उसी USB पोर्ट में सीधे लगाएँ (हब में नहीं)।",
+    "If it keeps happening, restart the PC; if it still fails, call the printer service engineer.":
+        "बार-बार हो तो PC रीस्टार्ट करें; फिर भी न चले तो प्रिंटर के सर्विस इंजीनियर को बुलाएँ।",
+    "Passbook printer reported a paper jam while printing": "पासबुक प्रिंटर ने प्रिंट के दौरान पेपर जाम बताया",
+    "The printer told the printing program that a passbook is jammed, so passbook printing is stopped.":
+        "प्रिंटर ने प्रिंट प्रोग्राम को बताया कि पासबुक फँसी है, इसलिए पासबुक प्रिंट रुका है।",
+    "A passbook or page is stuck in the paper path, or the passbook was inserted crooked or bent.":
+        "पासबुक या कोई पन्ना प्रिंटर के अंदर फँसा है, या पासबुक टेढ़ी या मुड़ी हुई डाली गई थी।",
+    "Switch the printer off, open it as the manual shows and remove the stuck passbook gently. Do not use force.":
+        "प्रिंटर बंद करें, मैनुअल के अनुसार खोलें और फँसी पासबुक धीरे से निकालें। ज़ोर न लगाएँ।",
+    "Insert the passbook straight, open at the right page, and try again.": "पासबुक सीधी डालें, सही पन्ना खोलकर, और फिर से प्रिंट करें।",
+    "If it jams again with a straight, flat passbook, the paper path needs the service engineer.":
+        "सीधी और सपाट पासबुक से भी फिर जाम हो तो प्रिंटर को सर्विस इंजीनियर से दिखवाएँ।",
+    "Passbook printer reported an error to the printing program": "पासबुक प्रिंटर ने प्रिंट प्रोग्राम को एरर बताया",
+    "The printing program asked the printer for its status and the printer answered with an error.":
+        "प्रिंट प्रोग्राम ने प्रिंटर से उसकी हालत पूछी और प्रिंटर ने एरर बताया।",
+    "The printer is in an error state (cover open, no passbook sensed, mechanism error, or not ready) that Windows does not show.":
+        "प्रिंटर एरर की हालत में है (ढक्कन खुला, पासबुक महसूस नहीं हुई, मशीन में खराबी, या तैयार नहीं), जो Windows नहीं दिखाता।",
+    "Look at the printer's lights and clear any error: close the cover, remove any passbook, switch it off and on.":
+        "प्रिंटर की लाइटें देखें और एरर हटाएँ: ढक्कन बंद करें, पासबुक निकालें, प्रिंटर बंद करके चालू करें।",
+    "Try printing the passbook again after the printer shows ready.": "प्रिंटर तैयार दिखने पर पासबुक फिर से प्रिंट करें।",
+    "If the same error returns, call the printer service engineer with the time it happened.":
+        "वही एरर फिर आए तो समय बताकर प्रिंटर के सर्विस इंजीनियर को बुलाएँ।",
+    "Passbook printing failed in the banking program": "बैंकिंग प्रोग्राम में पासबुक प्रिंट नहीं हुआ",
+    "The printing program reported that the passbook print failed.": "प्रिंट प्रोग्राम ने बताया कि पासबुक प्रिंट नहीं हुआ।",
+    "The passbook was not accepted by the printer (not inserted, crooked or wrong page) or the printer or its port had an error.":
+        "प्रिंटर ने पासबुक नहीं ली (डाली नहीं, टेढ़ी या गलत पन्ना) या प्रिंटर या उसके पोर्ट में एरर था।",
+    "Insert the passbook straight and fully, open at the right page, then print again.":
+        "पासबुक सीधी और पूरी डालें, सही पन्ना खोलकर, फिर प्रिंट करें।",
+    "Check the printer shows ready and has no error light.": "देखें कि प्रिंटर तैयार है और कोई एरर लाइट नहीं जल रही।",
+    "If it fails again, restart the printer and the banking application, then call the service engineer.":
+        "फिर भी न चले तो प्रिंटर और बैंकिंग ऐप दोबारा चालू करें, फिर सर्विस इंजीनियर को बुलाएँ।",
+    "This closes by itself once printing works again and no new failure is logged.":
+        "प्रिंट दोबारा चलने और कोई नई विफलता दर्ज न होने पर यह अपने-आप बंद हो जाएगा।",
+    "Printing worked again after the latest failure": "सबसे हाल की विफलता के बाद प्रिंट दोबारा चला",
+    "No successful printer check was logged after it": "उसके बाद कोई सफल प्रिंटर जाँच दर्ज नहीं हुई",
+    "No successful print or printer check was logged after that": "उसके बाद कोई सफल प्रिंट या प्रिंटर जाँच दर्ज नहीं हुई",
+    "Passbook is not being detected when printing": "प्रिंट करते समय पासबुक पहचानी नहीं जा रही",
+    "The printing program reported 'paper not present' several times in the last hour and no print succeeded.":
+        "पिछले एक घंटे में प्रिंट प्रोग्राम ने कई बार 'पेपर मौजूद नहीं' बताया और कोई प्रिंट सफल नहीं हुआ।",
+    "The passbook is not being inserted far enough or straight, or the printer's paper sensor is not seeing it.":
+        "पासबुक पूरी या सीधी नहीं डाली जा रही, या प्रिंटर का पेपर सेंसर उसे नहीं देख पा रहा।",
+    "Insert the passbook fully into the slot, open page face up, as the banking application asks.":
+        "पासबुक को स्लॉट में पूरी डालें, खुला पन्ना ऊपर की ओर, जैसा बैंकिंग ऐप कहता है।",
+    "Try a different passbook to see if the problem is with one passbook only.": "दूसरी पासबुक से देखें कि दिक्कत सिर्फ़ एक पासबुक में तो नहीं।",
+    "If no passbook is ever detected, call the printer service engineer (paper sensor).":
+        "कोई भी पासबुक न पहचानी जाए तो प्रिंटर के सर्विस इंजीनियर को बुलाएँ (पेपर सेंसर)।",
+    "The passbook barcode is not being read": "पासबुक का बारकोड पढ़ा नहीं जा रहा",
+    "The printing program could not read, or did not match, the passbook's barcode several times.":
+        "प्रिंट प्रोग्राम कई बार पासबुक का बारकोड पढ़ नहीं पाया, या वह मेल नहीं खाया।",
+    "The passbook's barcode is damaged, dirty or in the wrong place, or the printer's reading head needs cleaning.":
+        "पासबुक का बारकोड खराब, गंदा या गलत जगह है, या प्रिंटर का रीडिंग हेड साफ़ करना है।",
+    "Check whether it is the same passbook each time: if so, that passbook's barcode is damaged and needs replacing.":
+        "देखें कि हर बार वही पासबुक तो नहीं: अगर हाँ, तो उसका बारकोड खराब है और पासबुक बदलनी होगी।",
+    "If it happens with every passbook, clean the printer's reading area gently and try again.":
+        "हर पासबुक के साथ हो तो प्रिंटर का रीडिंग वाला हिस्सा धीरे से साफ़ करके फिर कोशिश करें।",
+    "If it continues, call the printer service engineer.": "फिर भी हो तो प्रिंटर के सर्विस इंजीनियर को बुलाएँ।",
+    "Windows lists the printer, but its status is 'offline', so print jobs are not sent to it.":
+        "Windows में प्रिंटर दिखता है, पर उसकी स्थिति 'ऑफ़लाइन' है, इसलिए प्रिंट उसे भेजे नहीं जा रहे।",
+    "Windows lists the printer, but its status is 'stopped', so print jobs are not sent to it.":
+        "Windows में प्रिंटर दिखता है, पर उसकी स्थिति 'रुका हुआ' है, इसलिए प्रिंट उसे भेजे नहीं जा रहे।",
+    "The printer is switched off, its cable or USB port is loose, or Windows lost contact with it.":
+        "प्रिंटर बंद है, उसकी केबल या USB पोर्ट ढीला है, या Windows का उससे संपर्क टूट गया।",
+    "Check the printer is switched on and its cable is firmly connected at both ends.":
+        "देखें कि प्रिंटर चालू है और उसकी केबल दोनों सिरों पर मज़बूती से लगी है।",
+    "Switch the printer off and on, then wait a minute.": "प्रिंटर बंद करके चालू करें, फिर एक मिनट रुकें।",
+    "If it still shows offline, try another USB port directly on the PC.": "फिर भी ऑफ़लाइन दिखे तो PC के दूसरे USB पोर्ट में सीधे लगाकर देखें।",
+    "The agent re-checks every 5 minutes and closes this by itself once the printer is back.":
+        "एजेंट हर 5 मिनट में दोबारा जाँचता है और प्रिंटर ठीक होने पर यह अपने-आप बंद हो जाएगा।",
+    "The passbook printing program's own log (what it recorded in the last 24 hours: port, jam, paper, print failures)":
+        "पासबुक प्रिंट प्रोग्राम का अपना लॉग (पिछले 24 घंटों में उसने क्या दर्ज किया: पोर्ट, जाम, पेपर, प्रिंट विफलता)",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The passbook printing program's own log recorded (\d+) failure\(s\) of this kind in the last (\d+) hours \(latest (.+)\)",
+     "पासबुक प्रिंट प्रोग्राम के अपने लॉग में पिछले {1} घंटों में इस तरह की {0} विफलता दर्ज हुई (सबसे हाल की {2})"),
+    (r"Printer status code\(s\) reported: (.+)", "प्रिंटर ने ये स्टेटस कोड बताए: {}"),
+    (r"'Paper not present' was logged (\d+) times in the last hour \(latest (.+)\)",
+     "पिछले एक घंटे में 'पेपर मौजूद नहीं' {0} बार दर्ज हुआ (सबसे हाल का {1})"),
+    (r"Barcode read errors logged (\d+) times in the last (\d+) hours \(latest (.+)\)",
+     "पिछले {1} घंटों में बारकोड पढ़ने के एरर {0} बार दर्ज हुए (सबसे हाल का {2})"),
+    (r"Printer '(.+)' has Windows PrinterStatus (\d+) \((.+)\)", "प्रिंटर '{0}' की Windows PrinterStatus {1} है ({2})"),
+    (r"The passbook printing program logged (\d+) '(.+)' failure\(s\) in the last (\d+) hours, then printed successfully \(not flagged\)\.",
+     "पासबुक प्रिंट प्रोग्राम ने पिछले {2} घंटों में {0} '{1}' विफलता दर्ज की, फिर प्रिंट सफल रहा (अलर्ट नहीं)।"),
+    (r"The passbook printing program's log \(last 24 h\): (\d+) successful step\(s\), (\d+) 'paper not present', (\d+) barcode error\(s\)\. No current problem\.",
+     "पासबुक प्रिंट प्रोग्राम का लॉग (पिछले 24 घंटे): {0} सफल चरण, {1} बार 'पेपर मौजूद नहीं', {2} बारकोड एरर। अभी कोई दिक्कत नहीं।"),
+]]
+
+
+# Sub code link and scanner type (L0 / L1) on the CSP page.
+EXACT.update({
+    'Linked PCs': 'जुड़े हुए PC',
+    'This is a sub code (another PC) of the main CSP': 'यह मुख्य CSP का सब कोड है (दूसरा PC)',
+    'Sub codes (other PCs of this CSP)': 'सब कोड (इस CSP के दूसरे PC)',
+    'Scanner type': 'स्कैनर का प्रकार',
+    'L1 scanner (fingerprint)': 'L1 स्कैनर (फिंगरप्रिंट)',
+    'L0 scanner': 'L0 स्कैनर',
+    "read from the scanner's RD service name": 'स्कैनर की RD सर्विस के नाम से पढ़ा गया',
+    'This code is not linked to any other. If this PC is the second PC of a main CSP (for example the one with the L0 scanner), link it here.': 'यह कोड किसी और से जुड़ा नहीं है। अगर यह किसी मुख्य CSP का दूसरा PC है (जैसे L0 स्कैनर वाला), तो इसे यहाँ जोड़ें।',
+    'Main CSP code': 'मुख्य CSP कोड',
+    'Link as a sub code': 'सब कोड के रूप में जोड़ें',
+    'Remove link': 'जुड़ाव हटाएँ',
+    'Scanner': 'स्कैनर',
+    'not reported yet': 'अभी रिपोर्ट नहीं आई',
+    'not set up': 'सेट नहीं है',
+    'ok': 'ठीक',
+    'problem': 'समस्या',
+    'online': 'ऑनलाइन',
+    'offline': 'ऑफ़लाइन',
+    'Linked. This code now shows as a sub code of its main CSP.': 'जोड़ दिया गया। अब यह कोड अपने मुख्य CSP के सब कोड के रूप में दिखेगा।',
+    'The link was removed.': 'जुड़ाव हटा दिया गया।',
+    'A code cannot be linked to itself.': 'कोई कोड खुद से नहीं जोड़ा जा सकता।',
+    "Enter the main CSP's code (letters and numbers only).": 'मुख्य CSP का कोड डालें (सिर्फ़ अक्षर और अंक)।',
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"The main CSP code (.+) has not reported to the dashboard yet\.", "मुख्य CSP कोड {} ने अभी तक डैशबोर्ड को रिपोर्ट नहीं भेजी है।"),
+    (r"(.+) is itself a sub code\. Link to the main CSP instead\.", "{} खुद एक सब कोड है। इसकी जगह मुख्य CSP से जोड़ें।"),
+    (r"(.+) already has sub codes linked to it, so it cannot become one\.", "{} से पहले ही सब कोड जुड़े हैं, इसलिए यह खुद सब कोड नहीं बन सकता।"),
+]]
+
+
+# Detection confirmation: RM labels, the question to ask, and the new thresholds.
+EXACT.update({
+    'Action required': 'कार्रवाई ज़रूरी',
+    'Monitor, no call needed yet': 'निगरानी में, अभी कॉल की ज़रूरत नहीं',
+    'Possible vendor outage': 'वेंडर की सेवा में संभावित रुकावट',
+    'Technical warning, no action': 'तकनीकी चेतावनी, कार्रवाई की ज़रूरत नहीं',
+    'Recovered': 'ठीक हो गया',
+    'Ask the operator: can you print a passbook right now? If yes, no action is needed.': 'ऑपरेटर से पूछें: क्या अभी पासबुक प्रिंट हो रही है? अगर हाँ, तो कुछ करने की ज़रूरत नहीं।',
+    'Ask the operator: is the micro-ATM taking card transactions right now?': 'ऑपरेटर से पूछें: क्या माइक्रो-ATM पर अभी कार्ड से लेन-देन हो रहे हैं?',
+    'Ask the operator: does fingerprint authentication work right now?': 'ऑपरेटर से पूछें: क्या अभी फ़िंगरप्रिंट से सत्यापन हो रहा है?',
+    'Ask the operator: is the GPS dongle plugged in? GPS is rarely needed, so there is no urgency.': 'ऑपरेटर से पूछें: क्या GPS डोंगल लगा है? GPS की ज़रूरत कम पड़ती है, इसलिए जल्दी नहीं है।',
+    'Ask the operator whether the device works right now.': 'ऑपरेटर से पूछें: क्या डिवाइस अभी काम कर रहा है?',
+    'No call needed yet. Vaidya keeps watching and will raise it if it lasts or gets worse.': 'अभी कॉल की ज़रूरत नहीं। वैद्य नज़र रखे हुए है और अगर यह बना रहा या बिगड़ा तो बताएगा।',
+    'No call needed. This is a technical note, not a sign that the CSP cannot work.': 'कॉल की ज़रूरत नहीं। यह तकनीकी जानकारी है, इसका मतलब यह नहीं कि CSP काम नहीं कर सकता।',
+    'Do not call the CSP or replace the scanner: many CSPs have the same problem right now.': 'CSP को कॉल न करें और स्कैनर न बदलें: अभी कई CSP में यही समस्या है।',
+    'The problem has gone and the latest checks pass. No action needed.': 'समस्या चली गई है और ताज़ा जाँच ठीक है। कुछ करने की ज़रूरत नहीं।',
+    'Checks in a row before a problem is shown': 'समस्या दिखाने से पहले लगातार कितनी जाँच',
+    'A finding must appear on this many consecutive agent checks (one every 5 minutes) before it becomes an issue. Findings based on repeated evidence already (crashes, rapid disconnects, outage) are shown at once.': 'कोई समस्या तभी दिखेगी जब वह लगातार इतनी जाँच में आए (हर 5 मिनट में एक)। जो समस्याएँ पहले से बार-बार के सबूत पर टिकी हैं (क्रैश, बार-बार कनेक्शन टूटना, आउटेज) वे तुरंत दिखती हैं।',
+    'Clean checks in a row before a problem closes': 'समस्या बंद होने से पहले लगातार कितनी साफ़ जाँच',
+    'An open issue closes only after it has been absent on this many consecutive checks. A check where Windows could not be read does not count.': 'खुली समस्या तभी बंद होगी जब वह लगातार इतनी जाँच में न दिखे। जिस जाँच में Windows पढ़ा नहीं जा सका, वह गिनी नहीं जाती।',
+    'Minutes before a technical warning becomes an action': 'तकनीकी चेतावनी के कार्रवाई बनने से पहले के मिनट',
+    'A stopped service, an offline printer or a not-connected device stays at medium (monitor) until it has lasted this long.': "बंद सर्विस, ऑफ़लाइन प्रिंटर या न जुड़ा डिवाइस तब तक 'मध्यम' (निगरानी) रहता है जब तक वह इतनी देर तक बना न रहे।",
+})
+_PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
+    (r"Being observed, not yet a problem: (.+) \(seen on (\d+) of (\d+) checks in a row\)", "निगरानी में, अभी समस्या नहीं: {0} ({2} में से {1} लगातार जाँच में दिखी)"),
 ]]
