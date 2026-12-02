@@ -1,4 +1,4 @@
-# Installs the CSP Device Monitor agent to start automatically at Windows
+# Installs the Vaidya agent to start automatically at Windows
 # logon, and starts it immediately.
 #
 # Uses the current user's Startup folder (built in, no extra download) rather

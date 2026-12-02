@@ -1,4 +1,4 @@
-"""CSP Device Monitor - guided setup (5 screens). All logic lives in installer_core.py; this file is only the window.
+"""Vaidya - guided setup (5 screens). All logic lives in installer_core.py; this file is only the window.
 
     python wizard.py                    run the installer
     python wizard.py --selftest         build every screen with sample data, then quit (exit code 0 = fine)
@@ -27,7 +27,7 @@ def fatal(message, detail=""):
         try:
             root = tk.Tk()
             root.withdraw()
-            messagebox.showerror("CSP Device Monitor - Setup", "%s\n\nA technical note was saved to:\n%s" % (message, path))
+            messagebox.showerror("Vaidya - Setup", "%s\n\nA technical note was saved to:\n%s" % (message, path))
             root.destroy()
         except Exception:
             pass
@@ -56,7 +56,7 @@ class Wizard(tk.Tk):
     def __init__(self, sample=False):
         super().__init__()
         self.sample = sample
-        self.title("CSP Device Monitor - Setup")
+        self.title("Vaidya - Setup")
         self.geometry("720x560")
         self.minsize(680, 520)
         self.configure(bg=BG)
@@ -111,7 +111,7 @@ class Wizard(tk.Tk):
     # ----------------------------------------------------------------------------- 1. welcome
     def screen_welcome(self):
         self.header.config(text="Welcome")
-        self.label("CSP Device Monitor", 22, ACCENT, True, pady=(30, 4))
+        self.label("Vaidya", 22, ACCENT, True, pady=(30, 4))
         self.label("This short setup connects this computer to the monitoring service. It takes about five minutes. "
                    "It will check your printer, Micro-ATM, fingerprint scanner and GPS, and then keep an eye on them "
                    "so problems are noticed early.", 12, pady=(8, 8))

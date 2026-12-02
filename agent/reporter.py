@@ -36,6 +36,12 @@ _RETRY_DELAY_SECONDS = 2   # short - a persistent outage still waits for the
                           # normal interval, this only smooths over a blip
 
 
+# The automatic daily test page is OFF. It prints a real sheet, can interrupt the operator, and cannot be sent to printers
+# that print directly over USB. The printer's own status, its error state and its program's log are checked instead
+# (diagnostics.py). Set to True only for a PC being diagnosed on purpose.
+DAILY_TEST_PRINT = False
+
+
 def _maybe_run_printer_functional_test(cfg: dict, printer_name: str, printer_present: bool,
                                        is_windows_printer: bool = True,
                                        printer_ok: bool = True) -> dict:
@@ -46,6 +52,10 @@ def _maybe_run_printer_functional_test(cfg: dict, printer_name: str, printer_pre
     back the cached result instead of printing again."""
     if not printer_name or not printer_present:
         return {"ran": False, "ok": False, "detail": "no printer configured/connected"}
+    if not DAILY_TEST_PRINT:
+        return {"ran": False, "ok": None,
+                "detail": "automatic test print is off (it uses a sheet of paper and can disturb the operator); "
+                          "the printer's status and its program's log are checked instead"}
     # Windows shows a pop-up error box ("Operation could not be completed
     # (error 0x00000709)") on the CSP's screen when a test page is sent to a
     # name that is not a real installed Windows printer - e.g. a COM-port or

@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-REM CSP Device Monitor - guided setup. Double-click this file.
+REM Vaidya - guided setup. Double-click this file.
 set "LOG=%TEMP%\csp_setup.log"
 echo [%date% %time%] setup started > "%LOG%"
 

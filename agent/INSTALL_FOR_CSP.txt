@@ -1,4 +1,4 @@
-CSP Device Monitor — Setup Instructions
+Vaidya — Setup Instructions
 ========================================
 
 You should have been given, separately, a CSP Code and an API key.

@@ -20,7 +20,7 @@ AGENT_DIR = os.path.join(os.path.dirname(HERE), "agent")
 sys.path.insert(0, AGENT_DIR)
 
 FILES = ["SETUP.bat", "agent.py", "apply_update.py", "config_store.py", "deep_checks.py", "device_health.py", "diagnose.py",
-         "diagnostics.py", "dns_fallback.py", "usb_watch.py", "ed25519.py", "enroll.py", "impact_map.py", "outcomes.py", "local_ui.py", "release_manifest.py",
+         "diagnostics.py", "dns_fallback.py", "usb_watch.py", "passbook_log.py", "ed25519.py", "enroll.py", "impact_map.py", "outcomes.py", "local_ui.py", "release_manifest.py",
          "release_public_keys.json", "reporter.py", "requirements.txt", "singleton.py", "update_client.py", "version.py",
          "DIAGNOSE.bat", "install_task.ps1", "uninstall_task.ps1",
          "installer/__init__.py", "installer/installer_core.py", "installer/wizard.py"]
@@ -37,9 +37,9 @@ def agent_version():
 def build(server_url, out_dir):
     if not re.match(r"^https?://\S+$", server_url):
         raise SystemExit("The server URL must start with http:// or https://")
-    top = "CSP-Device-Monitor-Setup/"
+    top = "Vaidya-Setup/"
     os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, "CSP-Device-Monitor-Setup.zip")
+    out = os.path.join(out_dir, "Vaidya-Setup.zip")
     init = os.path.join(AGENT_DIR, "installer", "__init__.py")
     if not os.path.isfile(init):
         open(init, "w").write("")

@@ -368,5 +368,60 @@ class ScanFailureVisibilityTests(unittest.TestCase):
         self.assertIn("USB-SERIAL CH340 (COM3)", [p["name"] for p in r["printer_list"]])
 
 
+
+class PrinterNotFoundIsConfirmedTests(unittest.TestCase):
+    """Field case (Dec 2026): an installed, working EPSON PLQ-50CSK was shown "not found" from one bad scan."""
+
+    PRN = {"name": "EPSON PLQ-50CSK", "ok": True, "status": "idle (ready)"}
+    PDF = {"name": "Microsoft Print to PDF", "ok": True, "status": "idle (ready)"}
+    DEV = {"name": "USB Root Hub", "class": "USB", "ok": True, "status": "OK"}
+
+    def setUp(self):
+        self._reset()
+        self.addCleanup(self._reset)
+
+    @staticmethod
+    def _reset():
+        for k in dh._last_good:
+            dh._last_good[k] = []
+        dh._printer_seen.update(name="", t=0.0, status=None, first_miss=0.0)
+
+    def _check(self, printers):
+        with mock.patch.object(dh, "list_printers", return_value=printers),                 mock.patch.object(dh, "list_usb_devices", return_value=[self.DEV]),                 mock.patch.object(dh, "list_all_devices", return_value=[self.DEV]),                 mock.patch.object(dh, "process_running", return_value={"configured": False, "running": False}):
+            return dh.check("EPSON PLQ-50CSK", "", "")
+
+    def test_an_empty_printer_scan_reuses_the_last_good_printer_list(self):
+        self.assertTrue(self._check([self.PRN, self.PDF])["printer"]["present"])
+        p = self._check([])["printer"]              # the printer query alone failed (spooler busy)
+        self.assertTrue(p["present"])
+        self.assertTrue(p["ok"])
+
+    def test_one_scan_that_misses_the_printer_is_not_believed(self):
+        self._check([self.PRN, self.PDF])
+        p = self._check([self.PDF])["printer"]
+        self.assertTrue(p["present"])
+        self.assertTrue(p.get("rechecking"))
+        self.assertIn("checking again", p["status"])
+
+    def test_a_printer_missing_for_ten_minutes_is_reported_not_found(self):
+        self._check([self.PRN, self.PDF])
+        self._check([self.PDF])
+        dh._printer_seen["first_miss"] -= dh.PRINTER_MISSING_CONFIRM_SECONDS
+        p = self._check([self.PDF])["printer"]
+        self.assertFalse(p["present"])
+        self.assertIn("not found", p["status"])
+
+    def test_a_printer_never_seen_is_reported_not_found_at_once(self):
+        p = self._check([self.PDF])["printer"]
+        self.assertFalse(p["present"])
+
+    def test_the_printer_coming_back_clears_the_hold(self):
+        self._check([self.PRN, self.PDF])
+        self._check([self.PDF])
+        p = self._check([self.PRN, self.PDF])["printer"]
+        self.assertTrue(p["present"])
+        self.assertFalse(p.get("rechecking"))
+        self.assertEqual(dh._printer_seen["first_miss"], 0.0)
+
 if __name__ == "__main__":
     unittest.main()

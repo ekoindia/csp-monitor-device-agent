@@ -10,11 +10,11 @@ class Zip(unittest.TestCase):
             names = z.namelist()
             base = {os.path.basename(n) for n in names}
             self.assertFalse(base & m.FORBIDDEN)
-            self.assertIn("CSP-Device-Monitor-Setup/SETUP.bat", names)
-            cfg = json.loads(z.read("CSP-Device-Monitor-Setup/installer_config.json"))
+            self.assertIn("Vaidya-Setup/SETUP.bat", names)
+            cfg = json.loads(z.read("Vaidya-Setup/installer_config.json"))
             self.assertEqual(cfg["server_url"], "https://monitor.example.com")
             self.assertNotIn("api_key", cfg)
-            pk = json.loads(z.read("CSP-Device-Monitor-Setup/release_public_keys.json"))
+            pk = json.loads(z.read("Vaidya-Setup/release_public_keys.json"))
             self.assertIn("keys", pk)
             self.assertIsNone(z.testzip())
 

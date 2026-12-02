@@ -1,10 +1,10 @@
 @echo off
-REM CSP Device Monitor - device diagnostic. Double-click this file.
+REM Vaidya - device diagnostic. Double-click this file.
 REM Read-only: changes nothing and sends nothing. It writes agent-diagnostic.txt
 REM next to this file - send that file to your admin.
 cd /d "%~dp0"
 echo ============================================
-echo   CSP Device Monitor - Device Diagnostic
+echo   Vaidya - Device Diagnostic
 echo ============================================
 echo This takes about a minute. Please wait...
 echo.

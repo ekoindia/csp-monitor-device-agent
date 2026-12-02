@@ -36,7 +36,7 @@ DEFAULT_SERVER_URL = "https://openclaw-poweredge-r730.tailb276af.ts.net:8443/"
 AGENT_FILES = [
     "agent.py", "config_store.py", "deep_checks.py", "device_health.py", "diagnostics.py", "impact_map.py", "outcomes.py", "local_ui.py",
     "reporter.py", "singleton.py", "version.py", "diagnose.py", "requirements.txt",
-    "apply_update.py", "dns_fallback.py", "usb_watch.py", "ed25519.py", "enroll.py", "release_manifest.py", "release_public_keys.json", "update_client.py",
+    "apply_update.py", "dns_fallback.py", "usb_watch.py", "passbook_log.py", "ed25519.py", "enroll.py", "release_manifest.py", "release_public_keys.json", "update_client.py",
     "DIAGNOSE.bat", "INSTALL_FOR_CSP.txt", "install_task.ps1", "uninstall_task.ps1",
 ]
 _KEY_SHAPE = re.compile(r"^[A-Za-z0-9_-]{30,64}$")      # secrets.token_urlsafe(32) is 43 chars

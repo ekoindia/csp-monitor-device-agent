@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 REM LEGACY setup (per-CSP zip that already contains agent_config.json). The guided installer is SETUP.bat.
 
 echo ============================================
-echo   CSP Device Monitor - Setup
+echo   Vaidya - Setup
 echo ============================================
 echo.
 

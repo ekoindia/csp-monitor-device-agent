@@ -1,5 +1,5 @@
 """
-Entry point for the CSP Device Monitor agent.
+Entry point for the Vaidya agent.
 
 Run this once (or install it via install_task.ps1 so Windows starts it
 automatically). It does two things at once:

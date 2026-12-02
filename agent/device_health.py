@@ -549,6 +549,12 @@ def apply_printer_driver_check(printer: dict, windows_printer_names: list) -> di
                           or "printing support" in name.lower())
     if not looks_like_printer:
         return printer
+    if (row.get("vid") or "").upper() == "04B8":
+        # Epson passbook printers (PLQ) are driven by Epson's own library straight over USB; the banking app does not use
+        # a Windows printer for them. Seen on a real CSP PC: no Windows printer, yet passbook printing worked. Never a fault.
+        out = dict(printer)
+        out["direct_usb"] = True
+        return out
     out = dict(printer)
     tokens = _model_tokens(name)
     same_model = [w for w in installed if tokens and any(t in w.lower() for t in tokens)]
@@ -1003,9 +1009,46 @@ def _scan_everything():
                        "Wait a minute and refresh. If this stays, run DIAGNOSE.bat and send "
                        "the file to your admin. You can still type each device name yourself.")
     else:
+        # Windows always lists some printers (Microsoft Print to PDF, XPS, Fax...), so an EMPTY printer list next to a
+        # good device list means the printer query alone failed - usually the print spooler busy or slow on a weak PC,
+        # often right while a passbook is printing. Field case (Dec 2026): a working, installed PLQ-50 was reported
+        # "not found" from one such empty answer. Reuse the last good printer list instead of believing it.
+        if not out["printers"] and _last_good["printers"]:
+            out["printers"] = list(_last_good["printers"])
         for key in ("printers", "usb", "all"):
             _last_good[key] = list(out[key])
     return out["printers"], out["usb"], out["all"], problem
+
+
+# "Not found" for the passbook printer must hold for this long before it is believed. One Windows scan can miss a
+# printer (spooler busy, scan slow, a USB re-enumeration) - and a CSP's printer that printed minutes ago was reported
+# "not detected". Two heartbeats (5 min apart) must both miss it.
+PRINTER_MISSING_CONFIRM_SECONDS = 600
+PRINTER_SEEN_RECENTLY_SECONDS = 1800
+_printer_seen = {"name": "", "t": 0.0, "status": None, "first_miss": 0.0}
+
+
+def _confirm_printer_missing(printer: dict, name: str, now: float = None) -> dict:
+    """Hold a fresh "not found" until it is confirmed. While the same printer was seen working recently and the miss
+    is younger than PRINTER_MISSING_CONFIRM_SECONDS, report its last known state, marked as being re-checked."""
+    now = time.time() if now is None else now
+    seen = _printer_seen
+    if not name:
+        return printer
+    if printer.get("present"):
+        seen.update(name=name, t=now, status={k: v for k, v in printer.items() if k != "resolved_name"}, first_miss=0.0)
+        return printer
+    if not printer.get("configured") or seen["name"] != name or not seen["status"]:
+        return printer
+    if not seen["first_miss"]:
+        seen["first_miss"] = now
+    if now - seen["t"] > PRINTER_SEEN_RECENTLY_SECONDS or now - seen["first_miss"] >= PRINTER_MISSING_CONFIRM_SECONDS:
+        return printer                       # missing for 10+ minutes (or not seen for long): it really is gone
+    held = dict(seen["status"])
+    held["status"] = (str(held.get("status") or "") + " (not seen in the latest Windows scan - checking again "
+                      "before reporting it)").strip()
+    held["rechecking"] = True
+    return held
 
 
 def _check_impl(printer_name: str, microatm_name: str, software_process: str = "",
@@ -1090,6 +1133,10 @@ def _check_impl(printer_name: str, microatm_name: str, software_process: str = "
         printer = printer_status(resolved_printer_name, printers)
     except Exception:
         printer = {"configured": False, "present": False, "ok": False, "status": "check failed"}
+    try:
+        printer = _confirm_printer_missing(printer, resolved_printer_name)
+    except Exception:
+        pass
     try:
         printer = apply_printer_driver_check(dict(printer, resolved_name=resolved_printer_name), windows_printer_names)
     except Exception:

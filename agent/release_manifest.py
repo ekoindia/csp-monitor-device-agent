@@ -80,7 +80,7 @@ def parse_manifest(raw):
     if not isinstance(m, dict):
         raise ManifestError("the manifest must be a JSON object")
     if m.get("product") != PRODUCT:
-        raise ManifestError("this release is not for CSP Device Monitor")
+        raise ManifestError("this release is not for Vaidya")
     if m.get("platform") != PLATFORM:
         raise ManifestError("this release is not for Windows")
     if not isinstance(m.get("version"), str) or not _VERSION.match(m["version"]):

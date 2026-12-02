@@ -245,8 +245,16 @@ if __name__ == "__main__":
 
 
 class PrinterDriverMissing(Base):
-    USB_PLQ = dh._enrich_device("EPSON PLQ-22", {"Status": "OK", "Class": "USB",
-                                                 "InstanceId": r"USB\VID_04B8&PID_000D\ABC123"})
+    USB_PLQ = dh._enrich_device("Olivetti PR2 Plus", {"Status": "OK", "Class": "USB",
+                                                      "InstanceId": r"USB\VID_0B1C&PID_000D\ABC123"})
+    EPSON_DIRECT = dh._enrich_device("USB Printing Support", {"Status": "OK", "Class": "USB",
+                                                              "InstanceId": r"USB\VID_04B8&PID_000D\ABC123"})
+
+    def test_epson_passbook_printer_over_usb_is_not_a_driver_problem(self):
+        out = dh.apply_printer_driver_check(self.picked(self.EPSON_DIRECT), ["Microsoft Print to PDF"])
+        self.assertTrue(out["ok"])
+        self.assertFalse(out.get("driver_missing"))
+        self.assertTrue(out["direct_usb"])
 
     def picked(self, row):
         return {"configured": True, "present": True, "ok": True, "status": "OK", "resolved_name": row["name"], "_row": row}
@@ -265,9 +273,9 @@ class PrinterDriverMissing(Base):
         self.assertIn(d["severity"], ("high", "critical", "medium"))
 
     def test_not_flagged_when_a_windows_printer_of_that_model_exists(self):
-        out = dh.apply_printer_driver_check(self.picked(self.USB_PLQ), ["EPSON PLQ-22 ESC/P2"])
+        out = dh.apply_printer_driver_check(self.picked(self.USB_PLQ), ["Olivetti PR2 Plus ESC/P2"])
         self.assertTrue(out["ok"])
-        self.assertEqual(out["installed_as"], "EPSON PLQ-22 ESC/P2")
+        self.assertEqual(out["installed_as"], "Olivetti PR2 Plus ESC/P2")
 
     def test_a_real_windows_printer_or_a_com_port_printer_is_not_flagged(self):
         win = {"configured": True, "present": True, "ok": True, "status": "idle", "resolved_name": "EPSON PLQ-22",

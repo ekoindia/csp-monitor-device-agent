@@ -43,6 +43,7 @@ import device_health as dh
 import impact_map
 import usb_watch
 import outcomes
+import passbook_log
 
 DEVICES = ("printer", "microatm", "biometric", "gps")
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
@@ -473,7 +474,8 @@ WATCHED_SOFTWARE = (
     {"key": "epson_software", "device": "printer", "name": "Epson printer software (Puras service)",
      "process": "", "image": "EPuras.exe", "paths": (r"EPSON\EPuras\EPuras.exe",), "sysfiles": (),
      "service": r"^EpsonPuras$|Epson Puras Service",
-     "uninstall": r"EPSON.*(Status Monitor|Barcode|PLQ.*Utility|Passbook)", "pnp_maker": "", "inf_provider": "",
+     "uninstall": r"EPSON.*(Status Monitor|Barcode|PLQ.*Utility|Passbook|Peripheral|Puras)|^EPuras",
+     "pnp_maker": "", "inf_provider": "", "search": ("EPSON", "EPuras.exe"),
      "tokens": ("plq",), "vids": ()},
 )
 def sw_devices(sw):
@@ -561,6 +563,12 @@ def _software_script(sw):
     return "".join(parts)
 
 
+def _clean_version(v):
+    """Windows writes some file versions as '2, 0, 24, 5'. Report them as '2.0.24.5'."""
+    v = str(v or "").strip()
+    return re.sub(r"\s*,\s*", ".", v) if re.fullmatch(r"\d+(\s*,\s*\d+)+", v) else v
+
+
 def collect_software():
     """[{key, name, process, installed, version, source, running, started, crashes:[{id, t}]}] for the watched software.
     None if Windows could not be asked at all (different from "asked, nothing found")."""
@@ -573,7 +581,7 @@ def collect_software():
         if not isinstance(data, dict):
             return None
         out.append({"key": sw["key"], "name": sw["name"], "process": sw["process"], "installed": bool(data.get("installed")),
-                    "version": str(data.get("version") or "")[:40], "source": str(data.get("source") or "")[:40],
+                    "version": _clean_version(data.get("version"))[:40], "source": str(data.get("source") or "")[:40],
                     "running": bool(data.get("running")),
                     "service_state": str(data.get("svc") or "")[:20],
                     "started": [_parse_time(t) for t in dh._as_list(data.get("started")) if t],
@@ -591,7 +599,8 @@ def collect():
             "printers": lambda: _cached("printers", 30, collect_printers),
             "jobs": lambda: _cached("jobs", 30, collect_jobs),
             "software": lambda: _cached("software", 120, collect_software),
-            "print_errors": lambda: _cached("print_errors", 600, collect_print_errors)}
+            "print_errors": lambda: _cached("print_errors", 600, collect_print_errors),
+            "passbook_log": lambda: _cached("passbook_log", 60, passbook_log.collect)}
     out = {}
     threads = []
 
@@ -1121,6 +1130,18 @@ def _printer_findings(status, ctx, row, notes):
                 "confirmed", [f"Printer '{name}' reports DetectedErrorState {es} ({what})"], steps + [
                     "The agent re-checks every 5 minutes and closes this by itself once the printer reports no error."],
                 blocks=blocks, category="consumable"))
+        if prn.get("PrinterStatus") in (6, 7) and not prn.get("WorkOffline") and es != 9:
+            word = "stopped" if prn.get("PrinterStatus") == 6 else "offline"
+            out.append(finding(
+                "PRINTER_STATUS_OFFLINE", "printer", "DEGRADED", f"Windows shows the printer as {word}",
+                f"Windows lists the printer, but its status is '{word}', so print jobs are not sent to it.",
+                "The printer is switched off, its cable or USB port is loose, or Windows lost contact with it.",
+                "confirmed", [f"Printer '{name}' has Windows PrinterStatus {prn.get('PrinterStatus')} ({word})"],
+                ["Check the printer is switched on and its cable is firmly connected at both ends.",
+                 "Switch the printer off and on, then wait a minute.",
+                 "If it still shows offline, try another USB port directly on the PC.",
+                 "The agent re-checks every 5 minutes and closes this by itself once the printer is back."],
+                blocks=True, category="connection"))
         if prn.get("WorkOffline"):
             out.append(finding(
                 "PRINTER_WORK_OFFLINE", "printer", "SOFTWARE_ISSUE", "The printer is set to 'Use Printer Offline'",
@@ -1145,6 +1166,7 @@ def _printer_findings(status, ctx, row, notes):
              "If it jams again, restart the Print Spooler service."],
             blocks=True, category="software"))
     out += _print_failure_findings(name, passbook, ev.get("print_errors"), out, notes)
+    out += _passbook_log_findings(ctx, notes)
     t = ctx.get("functional") or {}
     fails, days = hist.test_print_failures(now)
     if t.get("ran") and t.get("ok") is False:
@@ -1226,6 +1248,110 @@ def _print_failure_findings(name, passbook, errors, so_far, notes):
          "Print the printer's own self-test page: if that also fails, the printer needs Epson service.",
          "If only barcode prints fail, check the Epson software on the Software page and the banking application's settings."],
         blocks=False, category="unknown")]
+
+
+LOG_WINDOW_HOURS = 3
+LOG_REPEAT = 3          # this many of the same failure inside the window is a problem even if a later print worked
+_LOG_TEXT = {
+    "port": ("PASSBOOK_LOG_PORT", "Passbook printer: the printing program could not open the printer port", "medium", "likely",
+             "The program that prints the passbook tried to open the printer's port and could not.",
+             "The port is busy (another program or a second copy of the banking application holds it), the printer moved to "
+             "another USB port, or the printer lost power or its cable for a moment.",
+             ["Close any other program that may use the passbook printer, and make sure the banking application is open only once.",
+              "Switch the printer off and on, and plug its cable into the same USB port directly on the PC (not a hub).",
+              "If it keeps happening, restart the PC; if it still fails, call the printer service engineer."], "software"),
+    "jam": ("PASSBOOK_LOG_JAM", "Passbook printer reported a paper jam while printing", "high", "confirmed",
+            "The printer told the printing program that a passbook is jammed, so passbook printing is stopped.",
+            "A passbook or page is stuck in the paper path, or the passbook was inserted crooked or bent.",
+            ["Switch the printer off, open it as the manual shows and remove the stuck passbook gently. Do not use force.",
+             "Insert the passbook straight, open at the right page, and try again.",
+             "If it jams again with a straight, flat passbook, the paper path needs the service engineer."], "consumable"),
+    "status": ("PASSBOOK_LOG_STATUS", "Passbook printer reported an error to the printing program", "medium", "likely",
+               "The printing program asked the printer for its status and the printer answered with an error.",
+               "The printer is in an error state (cover open, no passbook sensed, mechanism error, or not ready) that Windows does not show.",
+               ["Look at the printer's lights and clear any error: close the cover, remove any passbook, switch it off and on.",
+                "Try printing the passbook again after the printer shows ready.",
+                "If the same error returns, call the printer service engineer with the time it happened."], "hardware"),
+    "print_failed": ("PASSBOOK_LOG_PRINT_FAILED", "Passbook printing failed in the banking program", "medium", "likely",
+                     "The printing program reported that the passbook print failed.",
+                     "The passbook was not accepted by the printer (not inserted, crooked or wrong page) or the printer or its port had an error.",
+                     ["Insert the passbook straight and fully, open at the right page, then print again.",
+                      "Check the printer shows ready and has no error light.",
+                      "If it fails again, restart the printer and the banking application, then call the service engineer."], "software"),
+}
+
+
+def _passbook_log_findings(ctx, notes):
+    """Failures the passbook printing program itself logged (see passbook_log.py). Windows cannot see these."""
+    pl = ctx["evidence"].get("passbook_log")
+    if not pl or not pl.get("found"):
+        return []
+    now = ctx["now"]
+    events = sorted((e for e in pl.get("events") or [] if e.get("t")), key=lambda e: e["t"])
+    if not events:
+        return []
+
+    def local(t):
+        try:
+            return t.astimezone().strftime("%d %b %H:%M")
+        except (ValueError, OverflowError):
+            return str(t)
+
+    def worked_after(t):
+        return any(e["kind"] == "ok" and e["t"] > t for e in events)
+
+    window = now - timedelta(hours=LOG_WINDOW_HOURS)
+    out = []
+    for kind in ("port", "jam", "status", "print_failed"):
+        fails = [e for e in events if e["kind"] == kind and e["t"] >= window]
+        if not fails:
+            continue
+        last = fails[-1]
+        recovered = worked_after(last["t"])
+        if recovered and len(fails) < LOG_REPEAT:
+            notes.append(f"The passbook printing program logged {len(fails)} '{kind.replace('_', ' ')}' failure(s) in the last "
+                         f"{LOG_WINDOW_HOURS} hours, then printed successfully (not flagged).")
+            continue
+        code, title, floor, conf, symptom, cause, actions, category = _LOG_TEXT[kind]
+        evidence = [f"The passbook printing program's own log recorded {len(fails)} failure(s) of this kind in the last "
+                    f"{LOG_WINDOW_HOURS} hours (latest {local(last['t'])})",
+                    "Printing worked again after the latest failure" if recovered else "No successful printer check was logged after it"]
+        codes = sorted({e["code"] for e in fails if e.get("code") is not None})
+        if kind == "status" and codes:
+            evidence.append("Printer status code(s) reported: " + ", ".join(str(c) for c in codes[:4]))
+        f = finding(code, "printer", "DEGRADED", title, symptom, cause, conf, evidence,
+                    actions + ["This closes by itself once printing works again and no new failure is logged."],
+                    blocks=True, category=category)
+        f["min_severity"] = floor
+        out.append(f)
+    papers = [e for e in events if e["kind"] == "paper" and e["t"] >= now - timedelta(hours=1)]
+    if len(papers) >= 3 and not worked_after(papers[-1]["t"]):
+        out.append(finding(
+            "PASSBOOK_LOG_PAPER", "printer", "DEGRADED", "Passbook is not being detected when printing",
+            "The printing program reported 'paper not present' several times in the last hour and no print succeeded.",
+            "The passbook is not being inserted far enough or straight, or the printer's paper sensor is not seeing it.",
+            "possible", [f"'Paper not present' was logged {len(papers)} times in the last hour (latest {local(papers[-1]['t'])})",
+                         "No successful print or printer check was logged after that"],
+            ["Insert the passbook fully into the slot, open page face up, as the banking application asks.",
+             "Try a different passbook to see if the problem is with one passbook only.",
+             "If no passbook is ever detected, call the printer service engineer (paper sensor)."],
+            blocks=False, category="consumable"))
+    bars = [e for e in events if e["kind"] == "barcode" and e["t"] >= window]
+    if len(bars) >= 3:
+        out.append(finding(
+            "PASSBOOK_LOG_BARCODE", "printer", "DEGRADED", "The passbook barcode is not being read",
+            "The printing program could not read, or did not match, the passbook's barcode several times.",
+            "The passbook's barcode is damaged, dirty or in the wrong place, or the printer's reading head needs cleaning.",
+            "possible", [f"Barcode read errors logged {len(bars)} times in the last {LOG_WINDOW_HOURS} hours (latest {local(bars[-1]['t'])})"],
+            ["Check whether it is the same passbook each time: if so, that passbook's barcode is damaged and needs replacing.",
+             "If it happens with every passbook, clean the printer's reading area gently and try again.",
+             "If it continues, call the printer service engineer."],
+            blocks=False, category="hardware"))
+    total = {k: sum(1 for e in events if e["kind"] == k) for k in ("ok", "paper", "barcode")}
+    if not out:
+        notes.append(f"The passbook printing program's log (last 24 h): {total['ok']} successful step(s), "
+                     f"{total['paper']} 'paper not present', {total['barcode']} barcode error(s). No current problem.")
+    return out
 
 
 def _epson_software_findings(status, ctx, so_far):
@@ -1444,6 +1570,8 @@ def _not_connected(dev, ctx):
         ["If this CSP has a " + LABEL[dev] + ", connect it. If it does not use one, no action is needed (clear the selection on the agent page)."],
         blocks=True, category="connection")
     f["was_recently_present"] = recently
+    if dev == "printer":
+        f["min_severity"] = "medium"            # a configured passbook printer that Windows cannot see cannot print a passbook
     flaps = hist.flaps(dev, now)
     return [f] + ([_flap_finding(dev, flaps, FLAP_HOURS)] if flaps >= FLAP_THRESHOLD else [])
 
@@ -1478,6 +1606,8 @@ def diagnose_device(dev, status, ctx):
             checked.append("The printer's own error state (paper, jam, door, offline) and its print queue")
         if dev == "printer" and ev.get("print_errors") is not None:
             checked.append("Windows print-failure events of the last 24 hours (PrintService log)")
+        if dev == "printer" and (ev.get("passbook_log") or {}).get("found"):
+            checked.append("The passbook printing program's own log (what it recorded in the last 24 hours: port, jam, paper, print failures)")
         if dev == "gps":
             checked.append("Whether the dongle is sending GPS data (read-only)")
         checked.append("Disconnect history (the agent's own observations)")
@@ -1562,7 +1692,7 @@ def analyze(health, cfg, functional=None, history=None, evidence=None, impact=No
         evidence = evidence if evidence is not None else collect()
     except Exception:
         evidence = {"services": None, "drivers": None, "events": None, "printers": None, "jobs": None, "software": None,
-                    "print_errors": None}
+                    "print_errors": None, "passbook_log": None}
     impact = impact or impact_map.load()
     functional = functional or {}
     if functional.get("ran") and cfg is not None:

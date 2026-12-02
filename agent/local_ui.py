@@ -23,7 +23,7 @@ app = Flask(__name__)
 
 PAGE = """
 <!doctype html>
-<title>CSP Device Monitor Agent</title>
+<title>Vaidya Agent</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #1a1a1a; }
@@ -44,7 +44,7 @@ PAGE = """
   .row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 6px 0; }
   #msg { margin-top: 10px; font-size: 0.9rem; }
 </style>
-<h1>CSP Device Monitor Agent</h1>
+<h1>Vaidya Agent</h1>
 <p>Reports passbook-printer and micro-ATM connectivity to the central dashboard every few minutes.</p>
 
 <div id="enrollBanner" class="card" style="display:none"></div>
@@ -188,7 +188,7 @@ function badge(id, detailId, status, autoNoteId, manualName) {
 }
 function functionalNote(id, ft) {
   var el = document.getElementById(id);
-  if (!ft || !ft.date) { el.textContent = "Test print: not run yet (runs automatically once a day)."; return; }
+  if (!ft || !ft.date) { el.textContent = "Test print: off (the printer’s status and its log are checked instead, so no paper is used)."; return; }
   var r = ft.result || {};
   if (!r.ran) { el.textContent = "Test print (" + ft.date + "): " + (r.detail || "skipped"); return; }
   el.textContent = "Test print (" + ft.date + "): " + (r.ok ? "OK - " : "PROBLEM - ") + (r.detail || "");

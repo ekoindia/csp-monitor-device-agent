@@ -139,6 +139,18 @@ class FunctionalTestGatingTests(unittest.TestCase):
         import reporter
         self.config_store = config_store
         self.reporter = reporter
+        self._was = reporter.DAILY_TEST_PRINT
+        reporter.DAILY_TEST_PRINT = True            # these tests cover the gating of the test print itself
+        self.addCleanup(setattr, reporter, "DAILY_TEST_PRINT", self._was)
+
+    def test_the_automatic_test_print_is_off_by_default(self):
+        self.reporter.DAILY_TEST_PRINT = False
+        with mock.patch.object(self.reporter.device_health, "printer_functional_test") as test_mock:
+            result = self.reporter._maybe_run_printer_functional_test(self.config_store.load(), "EPSON PLQ-22", True)
+        test_mock.assert_not_called()
+        self.assertFalse(result["ran"])
+        self.assertIsNone(result["ok"])
+        self.assertIn("off", result["detail"])
 
     def test_runs_once_then_caches_for_the_rest_of_the_day(self):
         call_count = {"n": 0}
