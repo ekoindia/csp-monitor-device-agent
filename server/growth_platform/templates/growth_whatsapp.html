@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp campaigns - Vaidya{% endblock %}
+{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <div>
+    <h1>WhatsApp campaigns</h1>
+    <p class="note" style="margin-top:4px">Device Sales messages through Eko's WhatsApp Bulk Sender. Each CSP gets a personal order link, so every tap and order is tracked back to them.</p>
+  </div>
+  <a class="btn btn-outline" href="{{ url_for('growth.index') }}">Device Sales dashboard</a>
+</div>
+
+{% if live %}
+<div class="banner banner-live"><strong>Live WhatsApp sending is switched on.</strong> A campaign still sends only after a test and the exact CSP count typed in.</div>
+{% else %}
+<div class="banner banner-dry"><strong>Dry-run mode.</strong> Nothing can be sent from here: GROWTH_WHATSAPP_MODE is not 'live' on the server. You can still create campaigns and see who would get them.</div>
+{% endif %}
+
+<div class="panel">
+  <h2>New campaign</h2>
+  <form method="post" action="{{ url_for('growth.whatsapp_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <label>Device<br>
+        <select name="product" id="wa-product">
+          {% for pid in ['PRINTER', 'MATM'] %}
+          <option value="{{ pid }}">{{ products[pid].name }} - {{ counts[pid].ready }} CSPs can be messaged</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label style="flex:1;min-width:220px">Campaign name<br><input name="name" placeholder="e.g. Passbook Printer - November" style="width:100%"></label>
+    </div>
+    <p class="note">Who gets it: active CSPs the order page lets order this device, with a mobile number and no order already in progress.
+      {% for pid in ['PRINTER', 'MATM'] %}{% set k = counts[pid] %}<br>{{ products[pid].name }}: {{ k.ready }} ready{% if k.error %} - {{ k.error }}{% else %} &middot; left out: {{ k.not_active }} not active, {{ k.cannot_order }} cannot order it, {{ k.no_mobile }} no mobile, {{ k.order_in_progress }} already ordering{% endif %}{% endfor %}</p>
+    <label>Message (placeholders: <code>{name}</code> <code>{csp_code}</code> <code>{link}</code> - the link is each CSP's personal order link)<br>
+      <textarea name="message" id="wa-message" rows="16" style="width:100%;font-family:inherit">{{ defaults['PRINTER'] }}</textarea>
+    </label>
+    <p class="note">Tip: when you switch to Micro ATM, paste the Micro ATM wording below. Keep {link} in the message and do not start or end with a placeholder.</p>
+    <details><summary>Micro ATM wording</summary><pre style="white-space:pre-wrap">{{ defaults['MATM'] }}</pre></details>
+    <button class="btn btn-primary" type="submit" style="margin-top:10px">Create draft (sends nothing)</button>
+  </form>
+</div>
+
+<div class="panel">
+  <h2>Campaigns</h2>
+  {% if not campaigns %}<p class="note">No WhatsApp campaigns yet.</p>{% else %}
+  <table>
+    <thead><tr><th>Campaign</th><th>Device</th><th>Status</th><th>CSPs</th><th>Delivered</th><th>Read</th><th>Replied</th><th>Clicked</th><th>Ordered</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for c in campaigns %}{% set t = c.totals %}
+      <tr>
+        <td><a href="{{ url_for('growth.whatsapp_campaign', cid=c.id) }}">{{ c.id }} &middot; {{ c.name }}</a></td>
+        <td>{{ products[c.product].name }}</td>
+        <td>{% if c.status == 'sent' %}<span class="badge badge-green">Sent</span>{% elif c.status == 'awaiting_approval' %}<span class="badge badge-amber">Meta reviewing</span>{% elif c.status == 'rejected' %}<span class="badge badge-red">Rejected</span>{% elif c.status == 'check_needed' %}<span class="badge badge-red">Check needed</span>{% else %}<span class="badge badge-gray">{{ c.status|replace('_', ' ')|capitalize }}</span>{% endif %}</td>
+        <td>{{ t.recipients }}</td><td>{{ t.delivered }}</td><td>{{ t.read }}</td><td>{{ t.replied }}</td><td>{{ t.clicked }}</td><td>{{ t.ordered }}</td>
+        <td>{{ c.createdAt|ist }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

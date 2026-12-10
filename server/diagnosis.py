@@ -9,6 +9,7 @@ import logging
 from datetime import datetime, timezone
 
 import detection_config
+import detection_rules
 import outage
 import printer_checks
 import software
@@ -72,7 +73,7 @@ def clean_finding(f):
         return None
     sev = f.get("severity") if f.get("severity") in SEVERITIES else "low"
     fix = f.get("auto_fix") if isinstance(f.get("auto_fix"), dict) else None
-    return {"code": _s(f.get("code"), 80),
+    return detection_rules.clamp_possible({"code": _s(f.get("code"), 80),
             "state": f.get("state") if f.get("state") in HEALTH_STATES else "DIAGNOSIS_REQUIRED",
             "severity": sev, "title": _s(f.get("title"), 160), "symptom": _s(f.get("symptom"), 300),
             "root_cause": _s(f.get("root_cause"), 400),
@@ -81,19 +82,32 @@ def clean_finding(f):
             "blocks": bool(f.get("blocks")),
             "actions": _list(f.get("actions"), 9, 300), "operator_action": bool(f.get("operator_action", True)),
             "auto_fix": ({"type": _s(fix.get("type"), 30), "service": _s(fix.get("service"), 80),
-                          "label": _s(fix.get("label"), 80)} if fix else None)}
+                          "label": _s(fix.get("label"), 80)} if fix else None)})
+
+
+def _watch(conn, csp_id, dev, code, now):
+    """Count one more check in a row that showed this finding. -> (seen, first_seen)."""
+    conn.execute("INSERT INTO issue_watch (csp_id, device, code, seen, absent, first_seen, last_seen) VALUES (?,?,?,1,0,?,?) "
+                 "ON CONFLICT(csp_id, device, code) DO UPDATE SET seen=seen+1, absent=0, last_seen=excluded.last_seen",
+                 (csp_id, dev, code, now, now))
+    r = conn.execute("SELECT seen, first_seen FROM issue_watch WHERE csp_id=? AND device=? AND code=?",
+                     (csp_id, dev, code)).fetchone()
+    return r["seen"], r["first_seen"]
 
 
 def store(conn, csp_id, body, now=None):
     """Upsert each device's current diagnosis; open / refresh / RESOLVE issues.
-    An issue that is no longer reported was verified as recovered by the check
-    that just ran, which is recorded as a recovery event. Returns the set of
-    devices handled (so the caller can skip the older, shallower incident logic)."""
+
+    A finding becomes an issue only after it was seen on several checks in a row (detection_rules.needs_readings), and an
+    open issue closes only after it was absent on several checks in a row, never on a check where Windows could not be read.
+    Until then the finding is only an observation (a note on the device). Returns the set of devices handled (so the caller
+    can skip the older, shallower incident logic)."""
     now = now or _now()
     diag = body.get("diagnosis") if isinstance(body, dict) else None
     handled = set()
     if not isinstance(diag, dict):
         return handled
+    cfg = detection_config.get_all(conn)
     for dev in DEVICES:
         d = diag.get(dev)
         if not isinstance(d, dict):
@@ -118,13 +132,49 @@ def store(conn, csp_id, body, now=None):
             log.exception("server-side checks failed for %s/%s", csp_id, dev)
         sw_findings = [x for x in (clean_finding(f) for f in server_side) if x]
         findings += sw_findings
-        if sw_findings:
-            order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
-            worst = min(sw_findings, key=lambda f: order[f["severity"]])
-            if state in ("HEALTHY", "UNVERIFIED") or order[worst["severity"]] < order[severity]:
-                state, severity, summary = "SOFTWARE_ISSUE", worst["severity"], worst["title"]
+        agent_had_findings = bool(findings)
+
+        # --- how much to trust each finding: confirmation, severity caps, hysteresis -------------------------------
+        gap = detection_rules.evidence_gap(d.get("not_checked"))
+        shown, observing, codes_now = [], [], set()
+        for f in findings:
+            code = f["code"]
+            codes_now.add(code)
+            seen, first_seen = _watch(conn, csp_id, dev, code, now)
+            open_row = conn.execute("SELECT id, first_seen FROM device_issues WHERE csp_id=? AND device=? AND code=? AND status='OPEN'",
+                                    (csp_id, dev, code)).fetchone()
+            need = detection_rules.needs_readings(code, cfg["confirm_readings"])
+            if not open_row and seen < need:
+                observing.append((f, seen, need))
+                continue
+            since = open_row["first_seen"] if open_row and open_row["first_seen"] < first_seen else first_seen
+            f["severity"] = detection_rules.cap_severity(f, detection_rules.minutes_between(since, now), cfg["escalate_minutes"])
+            shown.append(f)
+        # findings that were not reported on this check: count a clean check, unless Windows could not be read
+        if not gap:
+            for w in conn.execute("SELECT code FROM issue_watch WHERE csp_id=? AND device=?", (csp_id, dev)).fetchall():
+                if w["code"] in codes_now:
+                    continue
+                is_open = conn.execute("SELECT 1 FROM device_issues WHERE csp_id=? AND device=? AND code=? AND status='OPEN'",
+                                       (csp_id, dev, w["code"])).fetchone()
+                if is_open:
+                    conn.execute("UPDATE issue_watch SET absent=absent+1 WHERE csp_id=? AND device=? AND code=?",
+                                 (csp_id, dev, w["code"]))
+                else:
+                    conn.execute("DELETE FROM issue_watch WHERE csp_id=? AND device=? AND code=?", (csp_id, dev, w["code"]))
+
+        # the device's headline follows what is confirmed, not what was merely seen once
+        order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
+        if shown:
+            top = min(shown, key=lambda f: order[f["severity"]])
+            state, severity, summary = top["state"], top["severity"], top["title"]
+        elif agent_had_findings:
+            state, severity, summary = "HEALTHY", "none", "No confirmed problem (something is being observed, see notes)"
+        notes = _list(d.get("notes"), 6, 240)
+        for f, seen, need in observing:
+            notes.append(_s("Being observed, not yet a problem: %s (seen on %d of %d checks in a row)" % (f["title"], seen, need), 240))
         detail = {"checked": _list(d.get("checked"), 12, 160), "not_checked": _list(d.get("not_checked"), 8, 240),
-                  "notes": _list(d.get("notes"), 6, 240), "impact": _impact(d.get("impact")),
+                  "notes": notes[:6], "impact": _impact(d.get("impact")),
                   "verification": _verification(d.get("verification")),
                   "software": inventory, "facts": facts,
                   "actions_taken": [{"t": _s(a.get("t"), 40), "action": _s(a.get("action"), 30),
@@ -140,10 +190,8 @@ def store(conn, csp_id, body, now=None):
                    updated_at=excluded.updated_at""",
             (csp_id, dev, state, severity, summary, json.dumps(detail),
              _s(d.get("last_healthy_at"), 40) or None, now))
-        codes = []
         serial = (facts or {}).get("serial") or None
-        for f in findings:
-            codes.append(f["code"])
+        for f in shown:
             # Transaction impact: "confirmed" needs real transaction data, which the server does not receive yet, so a
             # problem that blocks the device's work is "potential" and anything else "none" - never an invented number.
             impact = "potential" if f["blocks"] or f["severity"] in ("critical", "high") else "none"
@@ -166,12 +214,22 @@ def store(conn, csp_id, body, now=None):
                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'OPEN',?,?,?,?,?)""",
                              (csp_id, dev, f["code"]) + values + (now, now, n + 1, impact, serial))
                 record_event(conn, csp_id, f"{dev}_issue_opened", f"{f['severity']}: {f['title']}")
-        still = conn.execute("SELECT id, code, title FROM device_issues WHERE csp_id=? AND device=? AND status='OPEN'",
-                             (csp_id, dev)).fetchall()
-        for r in still:
-            if r["code"] not in codes:
-                conn.execute("UPDATE device_issues SET status='RESOLVED', resolved_at=? WHERE id=?", (now, r["id"]))
-                record_event(conn, csp_id, f"{dev}_recovery_verified", f"Recovered: {r['title']}")
+        if not gap:
+            still = conn.execute("SELECT id, code, title FROM device_issues WHERE csp_id=? AND device=? AND status='OPEN'",
+                                 (csp_id, dev)).fetchall()
+            for r in still:
+                if r["code"] in codes_now:
+                    continue
+                w = conn.execute("SELECT absent FROM issue_watch WHERE csp_id=? AND device=? AND code=?",
+                                 (csp_id, dev, r["code"])).fetchone()
+                absent = w["absent"] if w else 1          # an issue opened before this rule existed has no counter yet
+                if not w:
+                    conn.execute("INSERT INTO issue_watch (csp_id, device, code, seen, absent, first_seen, last_seen) "
+                                 "VALUES (?,?,?,0,1,?,?)", (csp_id, dev, r["code"], now, now))
+                if absent >= cfg["clear_readings"]:
+                    conn.execute("UPDATE device_issues SET status='RESOLVED', resolved_at=? WHERE id=?", (now, r["id"]))
+                    conn.execute("DELETE FROM issue_watch WHERE csp_id=? AND device=? AND code=?", (csp_id, dev, r["code"]))
+                    record_event(conn, csp_id, f"{dev}_recovery_verified", f"Recovered: {r['title']}")
         handled.add(dev)
     return handled
 
@@ -226,5 +284,6 @@ def issues_for(conn, csp_id, limit=60):
             d["auto_fix"] = json.loads(d.pop("auto_fix_json")) if d.get("auto_fix_json") else None
         except ValueError:
             d["auto_fix"] = None
+        d["actionability"] = detection_rules.actionability(d)
         out.append(d)
     return out

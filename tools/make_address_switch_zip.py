@@ -40,7 +40,7 @@ def build(new_url: str, old_url: str, out_dir: str) -> str:
         if old_url:
             z.writestr(top + "old_address.txt", old_url.strip().rstrip("/") + "/\n")
         z.writestr(top + "READ_ME.txt",
-                   "CSP Device Monitor - change server address\n"
+                   "Vaidya - change server address\n"
                    "===========================================\n"
                    "1. Extract this zip (right-click > Extract All), then open the folder.\n"
                    "2. Double-click CHANGE_SERVER_ADDRESS.bat.\n"

@@ -51,6 +51,7 @@ STATE_PRIORITY = ["SERVICE_UNAVAILABLE", "DRIVER_ISSUE", "SOFTWARE_ISSUE", "SUSP
                   "DEGRADED", "DIAGNOSIS_REQUIRED", "NOT_CONNECTED"]
 FLAP_THRESHOLD = 3            # disconnect/reconnect cycles within FLAP_HOURS
 FLAP_HOURS = 24
+STABLE_HOURS = 3              # connected this long without a break: earlier disconnects stop counting (a fix worked)
 CRASH_THRESHOLD = 2           # service-crash events within 24 h
 FIX_COOLDOWN_HOURS = 6        # never retry a failed fix sooner (no restart loops)
 TESTPRINT_FAILS_FOR_HARDWARE = 3
@@ -126,7 +127,8 @@ NOT_CHECKED = {
     "printer": ["Print quality or alignment on the passbook (only a once-a-day test page is sent)",
                 "The printer's own emulation (PR2) setting inside the printer: Windows does not expose it, so only the "
                 "Windows driver is checked (querying the printer directly could disturb a live passbook print)",
-                "Whether a failed print was a barcode print (needs the banking application's own logs)"],
+                "How good the printed barcode looks on the passbook (the agent only counts 'barcode not read' lines in the "
+                "printing program's own log, TCSPassbookPrint.log, when that file exists on this PC)"],
     "gps": ["Location accuracy / satellite fix quality as used by the CSP application",
             "How the CSP application uses the GPS dongle (not known to the agent)"],
 }
@@ -234,6 +236,11 @@ class History:
         now = now or _now()
         with self._lock:
             d = self._dev(self._load(), dev)
+        last = d["transitions"][-1] if d["transitions"] else None
+        if last and last.get("present") and d.get("was_present"):
+            since = _parse_time(last.get("t"))
+            if since and now - since >= timedelta(hours=STABLE_HOURS):
+                return 0          # connected without a break for hours: older drops no longer describe the device
         cutoff = now - timedelta(hours=hours)
         return sum(1 for t in d["transitions"]
                    if not t.get("present") and (_parse_time(t.get("t")) or now) >= cutoff)
@@ -590,6 +597,23 @@ def collect_software():
     return out
 
 
+_last_evidence = {"t": 0.0, "data": None}
+EVIDENCE_NAMES = ("services", "drivers", "events", "printers", "jobs", "software", "print_errors", "passbook_log")
+
+
+def latest_evidence(max_age=900):
+    """The evidence the background check collected most recently, or None when there is none or it is older than `max_age`
+    seconds. The agent's local page uses this so that opening or refreshing it does not re-run every heavy Windows query."""
+    with _cache_lock:
+        d, t = _last_evidence["data"], _last_evidence["t"]
+    return d if d is not None and time.time() - t <= max_age else None
+
+
+def empty_evidence():
+    """Nothing collected yet: every source reads as 'could not be read', which the rules treat as 'not checked', never as healthy."""
+    return {name: None for name in EVIDENCE_NAMES}
+
+
 def collect():
     """All evidence, gathered in parallel. A source that failed is None, which
     is different from "checked and found nothing" ([]) - the rules rely on it."""
@@ -619,6 +643,9 @@ def collect():
         t.join(max(0.1, deadline - time.time()))
     for name in jobs:
         out.setdefault(name, None)
+    if any(v is not None for v in out.values()):
+        with _cache_lock:
+            _last_evidence["data"], _last_evidence["t"] = dict(out), time.time()
     return out
 
 
@@ -813,7 +840,29 @@ def _flap_finding(dev, flaps, hours):
         blocks=True, category="hardware")
 
 
-RAPID_DROPS_PER_HOUR = 5        # disconnects within an hour, seen by the fast watcher
+RAPID_DROPS = 5                 # this many disconnects ...
+RAPID_WINDOW_SECONDS = 60       # ... within this many seconds is a fault (a person unplugging a device a few times an hour is normal)
+
+
+def max_drops_in_window(drop_times, window=None):
+    """The most disconnects that happened inside any one `window`-second stretch (epoch seconds in)."""
+    window = RAPID_WINDOW_SECONDS if window is None else window
+    ts = sorted(drop_times or [])
+    best, lo = 0, 0
+    for hi, t in enumerate(ts):
+        while t - ts[lo] > window:
+            lo += 1
+        best = max(best, hi - lo + 1)
+    return best
+
+
+def _is_rapid(u):
+    if not u:
+        return False
+    if u.get("drop_times"):
+        return max_drops_in_window(u["drop_times"]) >= RAPID_DROPS
+    gap = u.get("shortest_gap_s")                         # no times: 5 drops in a minute needs two drops <= 15 s apart
+    return (u.get("drops_1h") or 0) >= RAPID_DROPS and gap is not None and gap <= RAPID_WINDOW_SECONDS / (RAPID_DROPS - 1)
 
 
 CORRELATE_SECONDS = 10         # a Windows error this close to a disconnect counts as "at the same time"
@@ -883,7 +932,7 @@ def _correlate_disconnects(dev, u, status, ctx):
 def _rapid_disconnect_finding(dev, u, suspend=None, correlation=None):
     """The device dropped off and came back many times within the last hour (seen by usb_watch, not by the snapshots).
     `correlation` (from _correlate_disconnects) says whether the device's driver / software failed at the same moments."""
-    if not u or (u.get("drops_1h") or 0) < RAPID_DROPS_PER_HOUR:
+    if not _is_rapid(u):
         return None
     if suspend is None:
         try:
@@ -1251,7 +1300,8 @@ def _print_failure_findings(name, passbook, errors, so_far, notes):
 
 
 LOG_WINDOW_HOURS = 3
-LOG_REPEAT = 3          # this many of the same failure inside the window is a problem even if a later print worked
+BARCODE_WINDOW_HOURS = 12   # one barcode error in this time is shown on the dashboard (low severity, no pop-up)
+LOG_REPEAT = 3         # this many of the same failure inside the window is a problem even if a later print worked
 _LOG_TEXT = {
     "port": ("PASSBOOK_LOG_PORT", "Passbook printer: the printing program could not open the printer port", "medium", "likely",
              "The program that prints the passbook tried to open the printer's port and could not.",
@@ -1336,11 +1386,11 @@ def _passbook_log_findings(ctx, notes):
              "Try a different passbook to see if the problem is with one passbook only.",
              "If no passbook is ever detected, call the printer service engineer (paper sensor)."],
             blocks=False, category="consumable"))
-    bars = [e for e in events if e["kind"] == "barcode" and e["t"] >= window]
-    if len(bars) >= 3:
+    bars = [e for e in events if e["kind"] == "barcode" and e["t"] >= now - timedelta(hours=BARCODE_WINDOW_HOURS)]
+    if bars:                                    # a single logged barcode failure is already worth showing (low severity)
         out.append(finding(
             "PASSBOOK_LOG_BARCODE", "printer", "DEGRADED", "The passbook barcode is not being read",
-            "The printing program could not read, or did not match, the passbook's barcode several times.",
+            "The printing program could not read, or did not match, the passbook's barcode.",
             "The passbook's barcode is damaged, dirty or in the wrong place, or the printer's reading head needs cleaning.",
             "possible", [f"Barcode read errors logged {len(bars)} times in the last {LOG_WINDOW_HOURS} hours (latest {local(bars[-1]['t'])})"],
             ["Check whether it is the same passbook each time: if so, that passbook's barcode is damaged and needs replacing.",

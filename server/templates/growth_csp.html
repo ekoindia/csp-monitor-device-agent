@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ r.code }} - Business growth - Vaidya{% endblock %}
+{% block body %}
+<p class="note"><a href="{{ url_for('ui.diagnosis_learning', view='growth') }}">&larr; Diagnosis outcomes: Business growth</a></p>
+<h1>{{ r.code }}{% if r.name %} <span class="note">{{ r.name }}</span>{% endif %}</h1>
+<div class="panel" style="padding:12px 16px;{% if fresh.stale %}border-left:3px solid var(--amber){% endif %}"><strong>Data freshness:</strong> {{ fresh.message }}
+  {% if fresh.partial_months %}<div class="note">{{ fresh.partial_months | join(', ') }} is not a complete month and is never used for comparisons.</div>{% endif %}</div>
+
+{% if not r.in_sheet %}
+<div class="panel" style="padding:12px 16px;border-left:3px solid var(--amber)"><strong>Not in the imported Calling Sheet.</strong>
+  This CSP is on the Fleet page, but its code is not in the sheet that was imported, so there are no business numbers for it. Device monitoring still works.</div>
+{% endif %}
+<div class="panel" style="padding:12px 16px">
+  <strong>Operator</strong>
+  <div class="note">LHO {{ r.profile.lho or '-' }} &middot; RM {{ r.profile.rm or '-' }} &middot; {{ r.profile.category or 'no category' }} &middot;
+    {{ r.profile.district or '-' }}, {{ r.profile.state or '-' }}</div>
+  <div class="note">Terminal: {{ r.profile.terminal_status or 'unknown' }} &middot; Micro-ATM: {{ r.profile.matm_status or 'unknown' }} &middot;
+    Passbook printer: {{ r.profile.printer_status or 'unknown' }} &middot; GPS dongle: {{ r.profile.gps_status or 'unknown' }} &middot;
+    Accounts: {{ r.profile.total_accounts if r.profile.total_accounts is not none else 'unknown' }}</div>
+  <div class="note">Earning band by the latest complete month's commission: <strong>{{ r.band }}</strong> (same bands as the Device Sales programme).
+    {% set med = medians.get(r.profile.category) %}{% if med %}Category median commission: {{ '{:,.0f}'.format(med.median) }} across {{ med.peers }} CSPs.{% endif %}</div>
+</div>
+
+<h2>Suggestions</h2>
+{% if r.ai_note %}
+<div class="panel" style="padding:12px 16px;border-left:3px solid var(--accent)"><strong>AI suggestion</strong>
+  {% if r.ai_note.action_text %}<p style="margin:8px 0 0"><strong>Suggested action:</strong> {{ r.ai_note.action_text }}</p>{% endif %}
+  <p style="margin:8px 0 0"><strong>Why:</strong> {{ r.ai_note.text }}</p></div>
+{% endif %}
+{% for o in r.opportunities %}
+<div class="panel" style="padding:12px 16px">
+  <span class="badge badge-{{ 'red' if o.priority == 'High' else 'amber' if o.priority == 'Medium' else 'gray' }}"><span class="dot"></span>{{ o.priority }}</span>
+  <strong>{{ o.category }}</strong> <span class="note">{{ 'technical' if o.kind == 'technical' else 'business' }} &middot; confidence {{ o.confidence }}</span>
+  <p style="margin:8px 0 4px">{{ o.action }}</p>
+  <ul class="note" style="margin:4px 0 0 18px">{% for e in o.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+  <div class="note">Eligibility: {{ o.eligibility }}</div>
+</div>
+{% else %}
+<div class="panel"><p class="note" style="margin:12px">No suggestion for this CSP from the current data.</p></div>
+{% endfor %}
+
+<h2>Has the agent helped this CSP?</h2>
+<div class="panel" style="padding:12px 16px">
+  {% set mlabel = {'total_txn': 'Total transactions', 'matm_txn': 'Micro-ATM transactions', 'passbook_prints': 'Passbook prints', 'commission': 'Commission (Rs)'} %}
+  {% if r.impact.status == 'ok' %}
+    <div class="note">Agent running since {{ r.impact.agent_since }}. Average over up to 3 complete months before the start month, against every complete month after it. An observed change, not proof the agent caused it.</div>
+    <table><thead><tr><th>Measure</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>
+    {% for k, e in r.impact.metrics.items() %}
+      <tr><td>{{ mlabel[k] }}</td>
+        <td>{% if e.before_avg is not none %}{{ '{:,.1f}'.format(e.before_avg) }} <span class="note">({{ e.before_months | join(', ') }})</span>{% else %}-{% endif %}</td>
+        <td>{% if e.after_avg is not none %}{{ '{:,.1f}'.format(e.after_avg) }} <span class="note">({{ e.after_months | join(', ') }})</span>{% else %}-{% endif %}</td>
+        <td>{% if e.pct is not none %}{{ '%+.1f' % e.pct }}%{% else %}<span class="note">too small or missing</span>{% endif %}</td></tr>
+    {% endfor %}</tbody></table>
+  {% elif r.impact.status == 'waiting' %}
+    <div class="note"><strong>Not measurable yet.</strong> The agent started on {{ r.impact.agent_since }}, but the latest complete month in the sheet is {{ impact.latest_complete_month or 'unknown' }}.
+      A complete month after the start is needed. Import a fresh Calling Sheet once that month has ended.</div>
+  {% elif r.impact.status == 'no_before' %}
+    <div class="note"><strong>Not measurable.</strong> The sheet has no complete month from before this agent started ({{ r.impact.agent_since }}).</div>
+  {% else %}
+    <div class="note">This CSP has no recorded agent start date yet.</div>
+  {% endif %}
+</div>
+
+<h2>Month by month</h2>
+<div class="panel">
+  <table>
+    <thead><tr><th>Measure</th><th colspan="12">Months</th></tr></thead>
+    <tbody>
+    {% for row in table %}
+      <tr><td><strong>{{ row.label }}</strong></td>
+        {% for c in row.cells %}<td style="min-width:70px"><div class="note">{{ c.month }}{% if c.partial %} (partial){% endif %}</div>
+          {% if c.value is none %}<div class="note">no data</div>{% else %}<div>{{ '{:,.0f}'.format(c.value) }}</div>
+          <div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:{{ c.width }}%;background:var(--accent);border-radius:3px;{% if c.partial %}opacity:.4{% endif %}"></div></div>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="note">A blank means the sheet had no figure; it is not treated as zero. Login days exist only for the months shown, so a fall in transactions cannot always be separated from fewer working days.</p>
+
+<h2>Device monitor</h2>
+<div class="panel" style="padding:12px 16px">
+  <div>{{ r.diagnosis }}</div>
+  {% if devices %}
+    {% for i in devices.open %}<div class="note">Open now: {{ device_label.get(i.device, i.device) }} <code>{{ i.code }}</code> since {{ i.since }}</div>{% endfor %}
+    {% for i in devices.recurring %}<div class="note">Recurring (last 90 days): {{ device_label.get(i.device, i.device) }} <code>{{ i.code }}</code>, {{ i.cases }} finished cases, latest {{ i.latest }}</div>{% endfor %}
+    <div class="note"><a href="{{ url_for('ui.csp_detail', csp_id=r.code) }}">Open this CSP in the device monitor</a></div>
+  {% else %}<div class="note">This CSP has no agent, so device health and diagnosis history are not available.</div>{% endif %}
+  <div class="note">A device problem is shown as a possible link only when it began on or before the sheet's newest date. Failed transactions are not recorded, so a link is never confirmed.</div>
+</div>
+{% endblock %}

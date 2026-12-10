@@ -1,4 +1,4 @@
-# CSP Device Monitor
+# Vaidya
 
 Tells Eko, from one central dashboard, whether each CSP's passbook printer
 and micro-ATM are actually working — without anyone having to call the CSP

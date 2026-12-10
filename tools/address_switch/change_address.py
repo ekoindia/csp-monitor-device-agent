@@ -164,7 +164,7 @@ def switch(new_url: str, old_url_guard: str = "", agent_dir: str = None, check=r
 
 def main() -> int:
     say("=" * 60)
-    say("  CSP Device Monitor - change server address")
+    say("  Vaidya - change server address")
     say("=" * 60)
     code = switch(read_new_address(), read_guard())
     try:

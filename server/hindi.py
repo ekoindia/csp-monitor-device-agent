@@ -1003,3 +1003,11 @@ EXACT.update({
 _PATTERNS += [(re.compile(rx, re.S), tpl) for rx, tpl in [
     (r"Being observed, not yet a problem: (.+) \(seen on (\d+) of (\d+) checks in a row\)", "निगरानी में, अभी समस्या नहीं: {0} ({2} में से {1} लगातार जाँच में दिखी)"),
 ]]
+EXACT.update({
+    'Reported fixed. The 24-hour disconnect count still includes events from before the fix; it clears by itself once the device stays connected for 3 hours':
+        'ठीक बताया गया। 24 घंटे की डिस्कनेक्ट गिनती में अभी सुधार से पहले की घटनाएँ शामिल हैं; डिवाइस 3 घंटे लगातार जुड़ा रहे तो यह अपने आप साफ़ हो जाएगी।',
+})
+EXACT.update({
+    "The printing program could not read, or did not match, the passbook's barcode.":
+        "प्रिंट प्रोग्राम पासबुक का बारकोड पढ़ नहीं पाया, या वह मेल नहीं खाया।",
+})

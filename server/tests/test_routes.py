@@ -21,6 +21,17 @@ class RouteTestCase(unittest.TestCase):
     def setUp(self):
         self.app, self.db_path = make_test_app()
         self.client = self.app.test_client()
+        self.detection_one_reading()
+
+    def detection_one_reading(self, confirm=1, clear=1):
+        """The older tests describe an issue that opens on the first report and closes on the first clean one. The
+        production defaults are 3 and 2 (see detection_config); tests of the confirmation rules set them back."""
+        import db
+        with db.get_connection() as conn:
+            for k, v in (("confirm_readings", confirm), ("clear_readings", clear)):
+                conn.execute("INSERT INTO detection_settings (key, value, updated_by, updated_at) VALUES (?,?,?,?) "
+                             "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, str(v), "test", "2026-01-01T00:00:00+00:00"))
+            conn.commit()
 
     def tearDown(self):
         try:

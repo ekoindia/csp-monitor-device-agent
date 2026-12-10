@@ -1,0 +1,359 @@
+<title>Vaidya Project Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a single reading column with a contents strip on top; diagrams and tables scroll inside their own boxes. */
+:root{
+  --bg:#F6F8F8; --surface:#FFFFFF; --fg:#16252B; --muted:#58696F; --line:#D8E1E3;
+  --accent:#0B6E6E; --accent-soft:#E0F1F0; --ok:#1F7A4D; --warn:#A8620A; --bad:#B3261E;
+  --code:#EDF2F3;
+  --display:"Space Grotesk","Segoe UI",Arial,sans-serif; --body:"Inter","Segoe UI",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1A1E; --surface:#16252B; --fg:#E4EEF0; --muted:#9DB0B5; --line:#27393F;
+  --accent:#5CC8C4; --accent-soft:#16363A; --ok:#5FCB92; --warn:#E8A855; --bad:#F2877F; --code:#1D2E34; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1A1E; --surface:#16252B; --fg:#E4EEF0; --muted:#9DB0B5; --line:#27393F;
+  --accent:#5CC8C4; --accent-soft:#16363A; --ok:#5FCB92; --warn:#E8A855; --bad:#F2877F; --code:#1D2E34; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 var(--body);margin:0;
+  padding-block:0 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:900px;margin:0 auto}
+header.top{padding:40px 0 20px}
+.kicker{font:600 12px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+h1{font:700 clamp(2rem,5vw,2.9rem)/1.1 var(--display);margin:8px 0 12px;text-wrap:balance}
+h2{font:700 1.5rem/1.2 var(--display);margin:0 0 12px;text-wrap:balance}
+h3{font:600 1.05rem var(--body);margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:1.1rem;color:var(--muted);max-width:62ch}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 8px;margin:18px 0 6px}
+nav.toc a{font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--fg);text-decoration:none;background:var(--surface)}
+nav.toc a:hover,nav.toc a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+section{padding:34px 0;border-top:1px solid var(--line)}
+ul,ol{margin:0 0 12px;padding-left:1.2em;max-width:70ch}
+li{margin:4px 0}
+code{font:13px ui-monospace,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.box.key{border-color:var(--accent);background:var(--accent-soft)}
+.scroll{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 12px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+figure{margin:16px 0}
+figure .scroll{padding:10px}
+figcaption{font-size:13px;color:var(--muted);margin-top:8px;max-width:70ch}
+svg{display:block;max-width:100%;height:auto;min-width:620px}
+svg text{font:12px var(--body);fill:currentColor}
+svg .t{font-weight:600}
+svg .m{fill:var(--muted);font-size:11px}
+svg .n{fill:var(--surface);stroke:currentColor;stroke-width:1.2}
+svg .a{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4}
+svg .l{stroke:currentColor;stroke-width:1.3;fill:none}
+.tag{display:inline-block;font:600 11px var(--body);padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.bad{color:var(--bad);border-color:var(--bad)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}
+.cols .box{margin:0}
+.cols h3{margin-top:0}
+footer{padding-top:24px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media print{nav.toc{display:none}section{break-inside:avoid-page}}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="kicker">Project guide for a new reader</div>
+  <h1>Vaidya: the CSP Device Monitor</h1>
+  <p class="lead">Vaidya tells Eko from one dashboard whether each CSP's passbook printer, micro-ATM, fingerprint scanner and GPS dongle are working, why one is not, and what to do about it. It also helps Eko sell devices to the CSPs that lack them.</p>
+  <p>Live dashboard: <code>https://indev.eko.in/csp-device-heartbeat/</code> (login required). Agent installer: <code>Vaidya-Setup.zip</code>.</p>
+  <nav class="toc" aria-label="Contents">
+    <a href="#problem">1 The problem</a><a href="#overview">2 Big picture</a><a href="#agent">3 The agent</a><a href="#heartbeat">4 One heartbeat</a>
+    <a href="#diagnosis">5 Diagnosis</a><a href="#dashboard">6 Dashboard</a><a href="#enroll">7 Install and approval</a><a href="#updates">8 Updates</a>
+    <a href="#growth">9 Device sales</a><a href="#data">10 Database</a><a href="#security">11 Security</a><a href="#ops">12 Running it</a><a href="#limits">13 Limits</a><a href="#recent">14 Recent changes</a><a href="#words">15 Glossary</a>
+  </nav>
+</header>
+
+<section id="problem">
+  <h2>1. The problem it solves</h2>
+  <p>A CSP (Customer Service Point) is a small shop that serves bank customers. To earn money the operator needs working devices: a passbook printer, a micro-ATM, a biometric scanner for fingerprint (AePS) transactions, and sometimes a GPS dongle. When one breaks, the CSP stops earning, and nobody at Eko knows until the operator calls.</p>
+  <p>Before Vaidya, finding out meant calling the CSP or visiting. Even a phone call rarely gave the cause, because a device that Windows lists as "connected" can still be unusable (a stopped service, a missing driver, a jam, an outdated vendor program).</p>
+  <div class="box key">
+    <strong>What Vaidya does about it</strong>
+    <ul>
+      <li>A small program (the <em>agent</em>) on each CSP's Windows PC checks the devices every 5 minutes and reports to a central server.</li>
+      <li>The server turns raw facts into a diagnosis: the cause, the evidence, the business impact, and the steps to fix it.</li>
+      <li>Eko staff see all CSPs on one dashboard, get pop-up alerts, and can record that a problem was fixed. The system then confirms it from the next check.</li>
+    </ul>
+  </div>
+  <p><strong>What it never touches:</strong> customer transactions, account data, passbook contents, or any banking data. It only watches whether hardware and its software are alive.</p>
+</section>
+
+<section id="overview">
+  <h2>2. The big picture</h2>
+  <p>There are two programs and one database. The agent only makes outbound requests; nothing connects into a CSP's PC.</p>
+  <figure>
+    <div class="scroll"><svg viewBox="0 0 860 330" role="img" aria-label="CSP PCs send heartbeats over HTTPS to the Flask server, which stores to SQLite and serves the dashboard to Eko staff">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="n" x="14" y="20" width="210" height="270" rx="10"/>
+      <text class="t" x="28" y="42">CSP's Windows PC</text><text class="m" x="28" y="58">one per CSP code</text>
+      <rect class="a" x="30" y="72" width="178" height="54" rx="8"/><text class="t" x="42" y="94">Vaidya agent</text><text class="m" x="42" y="111">checks every 5 min</text>
+      <rect class="n" x="30" y="138" width="80" height="44" rx="8"/><text x="40" y="158">Printer</text><text class="m" x="40" y="173">+ its log</text>
+      <rect class="n" x="118" y="138" width="90" height="44" rx="8"/><text x="128" y="158">Micro-ATM</text>
+      <rect class="n" x="30" y="190" width="80" height="44" rx="8"/><text x="40" y="210">Scanner</text><text class="m" x="40" y="225">RD service</text>
+      <rect class="n" x="118" y="190" width="90" height="44" rx="8"/><text x="128" y="210">GPS dongle</text>
+      <text class="m" x="28" y="256">reads Windows, USB, services,</text><text class="m" x="28" y="270">vendor programs, printer log</text>
+      <line class="l" x1="224" y1="100" x2="330" y2="100" marker-end="url(#ar)"/>
+      <text class="m" x="232" y="88">HTTPS + key</text>
+      <line class="l" x1="330" y1="220" x2="224" y2="220" marker-end="url(#ar)"/>
+      <text class="m" x="236" y="238">update offer</text>
+      <rect class="a" x="330" y="30" width="250" height="260" rx="10"/>
+      <text class="t" x="346" y="54">Server (Flask, Docker)</text><text class="m" x="346" y="70">indev.eko.in, behind a proxy</text>
+      <rect class="n" x="346" y="84" width="218" height="34" rx="6"/><text x="358" y="106">API: /api/report, /enroll, /update</text>
+      <rect class="n" x="346" y="126" width="218" height="34" rx="6"/><text x="358" y="148">Diagnosis + software + outage rules</text>
+      <rect class="n" x="346" y="168" width="218" height="34" rx="6"/><text x="358" y="190">Dashboard pages (Jinja, Hindi/English)</text>
+      <rect class="n" x="346" y="210" width="218" height="34" rx="6"/><text x="358" y="232">Updates, campaigns, Device Sales</text>
+      <text class="m" x="346" y="268">waitress web server, port 5100</text>
+      <line class="l" x1="580" y1="145" x2="650" y2="145" marker-end="url(#ar)"/>
+      <rect class="n" x="650" y="100" width="190" height="90" rx="10"/><text class="t" x="666" y="126">SQLite database</text><text class="m" x="666" y="144">monitor.db on a Docker</text><text class="m" x="666" y="158">volume (45 tables)</text><text class="m" x="666" y="172">backed up by file copy</text>
+      <line class="l" x1="450" y1="290" x2="450" y2="312"/>
+      <text class="m" x="460" y="310">Eko staff open the dashboard in a browser (admin, or view-only RM / DC / TECH)</text>
+    </svg></div>
+    <figcaption>The agent calls the server; the server answers with settings and, when due, a signed update offer. Staff only see the dashboard.</figcaption>
+  </figure>
+  <div class="scroll"><table>
+    <tr><th>Part</th><th>Where</th><th>Folder</th></tr>
+    <tr><td>Agent</td><td>Each CSP's Windows PC (Python, runs at login)</td><td><code>agent/</code></td></tr>
+    <tr><td>Server + dashboard</td><td>Eko's rack server, Docker, <code>indev.eko.in</code></td><td><code>server/</code></td></tr>
+    <tr><td>Admin tools</td><td>Admin's own PC: build installer, sign releases, AI helpers</td><td><code>tools/</code></td></tr>
+  </table></div>
+</section>
+
+<section id="agent">
+  <h2>3. The agent (on the CSP's PC)</h2>
+  <p>One Python process with two jobs: a background <strong>reporter</strong> that checks and reports every 5 minutes, and a <strong>local page</strong> on <code>127.0.0.1:5057</code> (only that PC can open it) for setup and a manual "Report now".</p>
+  <h3>What it checks</h3>
+  <div class="scroll"><table>
+    <tr><th>Device</th><th>Checks</th></tr>
+    <tr><td>Passbook printer</td><td>Plugged in and healthy in Windows; Windows printer status (offline, error); spooler service; paper-out or jam from a daily test page; the printer program's own log (port failed, paper jam, status error, print failed, paper missing, barcode errors); the Epson helper service (Puras) and its version; USB serial number and driver for the central terminal-ID check.</td></tr>
+    <tr><td>Micro-ATM</td><td>Detected on USB; driver state; known old, unsupported models (for example the Ingenico Telium 2 generation) are flagged for replacement.</td></tr>
+    <tr><td>Biometric scanner</td><td>USB present; the Morpho/IDEMIA RD service answers on localhost ports 11100-11120 and says READY or NOT READY; vendor software and version; L0 (iris) versus L1 (fingerprint) is read from the RD service name.</td></tr>
+    <tr><td>GPS dongle</td><td>USB or COM port present and sending valid GPS data (a silent port is only a note, never a fault).</td></tr>
+  </table></div>
+  <h3>How it stays safe on a PC it does not own</h3>
+  <ul>
+    <li><strong>Read-only.</strong> It reads what Windows already knows. The only action it takes on its own is a once-a-day test page. Fixes such as starting a stopped service happen only after a person approves.</li>
+    <li><strong>Hard time limits</strong> on every scan, so antivirus or Smart App Control blocking a command cannot freeze it.</li>
+    <li><strong>Single instance</strong> guard, and settings written atomically.</li>
+    <li><strong>Private data stays private.</strong> The printer log reader keeps only the time and the kind of each event, never barcodes, accounts or customer text.</li>
+  </ul>
+  <h3>Main files</h3>
+  <div class="scroll"><table>
+    <tr><th>File</th><th>Role</th></tr>
+    <tr><td><code>reporter.py</code></td><td>Heartbeat loop, builds the payload, retries once, never crashes on a bad check</td></tr>
+    <tr><td><code>device_health.py</code></td><td>Finds and judges each device from Windows and USB information</td></tr>
+    <tr><td><code>diagnostics.py</code>, <code>deep_checks.py</code></td><td>Collects evidence and applies rules that produce findings with a confidence level</td></tr>
+    <tr><td><code>passbook_log.py</code>, <code>usb_watch.py</code></td><td>Printer log reader; repeated USB disconnects</td></tr>
+    <tr><td><code>enroll.py</code>, <code>config_store.py</code></td><td>Registers the PC and stores its own key and choices</td></tr>
+    <tr><td><code>update_client.py</code>, <code>apply_update.py</code></td><td>Downloads, verifies and installs signed updates with rollback</td></tr>
+    <tr><td><code>installer/</code></td><td>The setup wizard the CSP runs</td></tr>
+  </table></div>
+</section>
+
+<section id="heartbeat">
+  <h2>4. What happens in one heartbeat</h2>
+  <figure>
+    <div class="scroll"><svg viewBox="0 0 860 150" role="img" aria-label="Six steps from agent check to dashboard and recovery confirmation">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g>
+        <rect class="n" x="6" y="30" width="124" height="70" rx="8"/><text class="t" x="16" y="54">1 Check</text><text class="m" x="16" y="72">agent reads devices</text><text class="m" x="16" y="86">and software</text>
+        <rect class="n" x="148" y="30" width="124" height="70" rx="8"/><text class="t" x="158" y="54">2 Report</text><text class="m" x="158" y="72">HTTPS POST with</text><text class="m" x="158" y="86">its own API key</text>
+        <rect class="n" x="290" y="30" width="124" height="70" rx="8"/><text class="t" x="300" y="54">3 Verify</text><text class="m" x="300" y="72">key matches this</text><text class="m" x="300" y="86">CSP, rate limited</text>
+        <rect class="a" x="432" y="30" width="124" height="70" rx="8"/><text class="t" x="442" y="54">4 Judge</text><text class="m" x="442" y="72">state, issues,</text><text class="m" x="442" y="86">software verdicts</text>
+        <rect class="n" x="574" y="30" width="124" height="70" rx="8"/><text class="t" x="584" y="54">5 Store</text><text class="m" x="584" y="72">latest state, events,</text><text class="m" x="584" y="86">incidents</text>
+        <rect class="n" x="716" y="30" width="124" height="70" rx="8"/><text class="t" x="726" y="54">6 Show</text><text class="m" x="726" y="72">dashboard, pop-up,</text><text class="m" x="726" y="86">fix tracking</text>
+      </g>
+      <line class="l" x1="130" y1="65" x2="146" y2="65" marker-end="url(#ar2)"/><line class="l" x1="272" y1="65" x2="288" y2="65" marker-end="url(#ar2)"/>
+      <line class="l" x1="414" y1="65" x2="430" y2="65" marker-end="url(#ar2)"/><line class="l" x1="556" y1="65" x2="572" y2="65" marker-end="url(#ar2)"/><line class="l" x1="698" y1="65" x2="714" y2="65" marker-end="url(#ar2)"/>
+      <text class="m" x="6" y="132">Next heartbeat: if the cause is gone, the issue closes as "recovery verified". Only the agent's own check can close an issue.</text>
+    </svg></div>
+    <figcaption>The reply to a heartbeat can also carry a pending update offer for that CSP.</figcaption>
+  </figure>
+  <p>Only <em>changes</em> are written as events. An identical heartbeat creates nothing, so the database does not grow by a row per check. A report with an unknown key, an oversized body, or a CSP code that does not belong to the key is rejected.</p>
+</section>
+
+<section id="diagnosis">
+  <h2>5. Diagnosis: from "something is wrong" to "do this"</h2>
+  <p>The agent sends facts. Rules turn facts into <em>findings</em>. Each finding states its cause, its evidence, what it blocks and the steps to fix it.</p>
+  <div class="cols">
+    <div class="box"><h3>Confidence</h3><p><span class="tag ok">confirmed</span> Windows or the device says so (an error code, a stopped service).</p><p><span class="tag warn">likely</span> Evidence points there but does not prove it.</p><p><span class="tag">possible</span> A lead only; never raises severity above low.</p></div>
+    <div class="box"><h3>Severity</h3><p>Critical, High, Medium, Low. It comes from confidence combined with whether the CSP's workflow needs the device and whether a workaround exists. Only confirmed or likely findings can turn a device red.</p></div>
+    <div class="box"><h3>Honesty rule</h3><p>If the system cannot prove a fault, it shows a note or "unverified", never a red alarm. A false alarm costs trust, so uncertain readings are kept off the red list.</p></div>
+  </div>
+  <h3>Server-side judgements (they need information across many PCs)</h3>
+  <ul>
+    <li><strong>Software requirements.</strong> An admin sets the required version of each vendor program (Morpho RD service, Epson Puras, Periservice, drivers). Every CSP is re-judged as ok, outdated, missing or unknown without updating any agent.</li>
+    <li><strong>Outage detection.</strong> One PC sees only its own scanner. The server notices when many RD services go NOT READY at about the same time, which points to a Morpho/IDEMIA service outage instead of many separate faults.</li>
+    <li><strong>Printer registry checks.</strong> Printer serial number versus terminal ID, and the required PR2 emulation, validated read-only against the LHO data; "could not verify" is never shown as a wrong mapping.</li>
+    <li><strong>Linked PCs.</strong> Some CSPs run a second PC under a sub code (for example the one holding the L0 scanner). An admin links it to the main code and both pages show the other.</li>
+  </ul>
+  <h3>Learning loop (human in control)</h3>
+  <p>The system records what happened to each diagnosed problem and what staff said about each diagnosis. It summarises the evidence per problem type with an honest "how much data" label. It never changes a rule by itself: any rule change is reviewed and approved by a person.</p>
+</section>
+
+<section id="dashboard">
+  <h2>6. The dashboard</h2>
+  <p>Server-rendered pages with a Hindi/English switch, because relationship managers cannot read English. Any new text needs a Hindi entry.</p>
+  <div class="scroll"><table>
+    <tr><th>Page</th><th>What it is for</th><th>Who</th></tr>
+    <tr><td>Fleet (home)</td><td>Every CSP, its state (online, stale, offline), device status, filters, CSV export</td><td>All</td></tr>
+    <tr><td>CSP page</td><td>One CSP: each device, findings with evidence and steps, history, linked PCs, "Fix it" button</td><td>All; actions admin only</td></tr>
+    <tr><td>Issues, Fixes, Diagnosis Outcomes</td><td>Open problems across the fleet, who fixed what and whether the system confirmed it, recurring patterns</td><td>All (read)</td></tr>
+    <tr><td>Software</td><td>Required vendor versions and each CSP's verdict</td><td>All read, admin edits</td></tr>
+    <tr><td>Call Leads</td><td>CSPs without a micro-ATM or printer who were asked on a call to buy one</td><td>All read, admin edits</td></tr>
+    <tr><td>Enrollments</td><td>New PCs waiting for approval; CSP registry</td><td>Admin</td></tr>
+    <tr><td>Agent Updates</td><td>Upload signed releases, approve, roll out, pause, roll back</td><td>Admin</td></tr>
+    <tr><td>API Keys, Users, Audit log</td><td>Keys per CSP, user accounts, every admin action recorded</td><td>Admin</td></tr>
+    <tr><td>Email Campaigns, Device Sales</td><td>See section 9</td><td>Admin</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Pop-up alerts.</strong> New and open problems appear as a pop-up that lists all of them, scrolls, and comes back every minute while problems remain.</li>
+    <li><strong>"Fix it".</strong> A technician records that they fixed a problem. This is only a claim; it shows "Confirmed by system" once the agent's next check closes the issue.</li>
+    <li><strong>Roles.</strong> One kind of write access (admin) and read-only viewer accounts titled RM, DC or TECH. Viewers cannot change anything or see keys; this is enforced on the server, not by hiding buttons.</li>
+  </ul>
+</section>
+
+<section id="enroll">
+  <h2>7. Installing the agent and approving a PC</h2>
+  <ol>
+    <li>The admin sends the same <code>Vaidya-Setup.zip</code> to any CSP. It holds the server address and the public release key, and no secrets.</li>
+    <li>The CSP extracts it, runs <code>SETUP.bat</code>, types the CSP name and code, and picks their devices (the wizard has five screens). Python is installed automatically if missing.</li>
+    <li>The agent creates its own random API key and sends an enrollment request. Only the key's SHA-256 hash is ever stored on the server.</li>
+    <li>The request appears under <strong>Enrollments</strong> as pending. Until an admin approves it, the key cannot send heartbeats. A second PC for a CSP that already has one is shown as a <em>replacement</em> and needs an explicit confirmation; for a second PC with its own sub code, the admin approves it as a new PC.</li>
+    <li>After approval the PC reports on its own. The agent starts at Windows login (per-user startup entry, no administrator rights, no Windows service).</li>
+  </ol>
+  <div class="box">A CSP code and name are not secrets: they appear on screens. They never authenticate anything on their own. The approved, per-PC key does.</div>
+</section>
+
+<section id="updates">
+  <h2>8. Updating agents safely</h2>
+  <p>Agents are updated centrally. The server can <strong>distribute</strong> a release but cannot <strong>forge</strong> one, because only the holder of the offline private signing key can create a release that an agent accepts.</p>
+  <figure>
+    <div class="scroll"><svg viewBox="0 0 860 120" role="img" aria-label="Build and sign on admin PC, upload, approve, roll out, agent verifies, installs and proves health or rolls back">
+      <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="n" x="6" y="25" width="130" height="64" rx="8"/><text class="t" x="16" y="48">Build + sign</text><text class="m" x="16" y="66">admin PC, offline key</text>
+      <rect class="n" x="158" y="25" width="130" height="64" rx="8"/><text class="t" x="168" y="48">Upload</text><text class="m" x="168" y="66">server re-verifies</text>
+      <rect class="n" x="310" y="25" width="130" height="64" rx="8"/><text class="t" x="320" y="48">Approve + rollout</text><text class="m" x="320" y="66">pilot CSPs first</text>
+      <rect class="a" x="462" y="25" width="190" height="64" rx="8"/><text class="t" x="472" y="48">Agent verifies and installs</text><text class="m" x="472" y="66">signature, hashes, no downgrade</text>
+      <rect class="n" x="674" y="25" width="170" height="64" rx="8"/><text class="t" x="684" y="48">Healthy heartbeat?</text><text class="m" x="684" y="66">yes: successful. no: rollback</text>
+      <line class="l" x1="136" y1="57" x2="156" y2="57" marker-end="url(#ar3)"/><line class="l" x1="288" y1="57" x2="308" y2="57" marker-end="url(#ar3)"/>
+      <line class="l" x1="440" y1="57" x2="460" y2="57" marker-end="url(#ar3)"/><line class="l" x1="652" y1="57" x2="672" y2="57" marker-end="url(#ar3)"/>
+    </svg></div>
+    <figcaption>"Successful" is set only when the new version sends a healthy heartbeat reporting the matching version.</figcaption>
+  </figure>
+  <ul>
+    <li>Each release gets an ever-increasing sequence number, so an old release cannot be replayed.</li>
+    <li>The updater is a separate stdlib-only process; it runs no command supplied by the server, backs up replaced files, and restores them if the new version crashes or a power cut interrupts it.</li>
+    <li>A CSP's own files (config, history, state) are never replaced by an update.</li>
+  </ul>
+</section>
+
+<section id="growth">
+  <h2>9. Selling devices: campaigns and the Device Sales area</h2>
+  <p>The same dashboard also helps Eko sell micro-ATMs and passbook printers to CSPs that lack them. This is separate from monitoring and runs from <code>/growth</code>.</p>
+  <ul>
+    <li><strong>Call Leads.</strong> While installing the agent over a remote call, the admin asks if the CSP has the devices. If not, a lead is recorded (one per CSP per device) and its status moves with the conversation.</li>
+    <li><strong>Device Sales (CSP Growth Platform).</strong> Targeting, a multi-step email drip, a public self-serve order page, and an order lifecycle. Emails carry a personal tracked link that opens the order page already filled in.</li>
+    <li><strong>WhatsApp campaigns.</strong> One Hindi message per CSP for one product, sent through Eko's internal WhatsApp Bulk Sender (Meta Cloud API). Nothing sends unless the server's WhatsApp mode is live and the sender types the exact recipient count. Per CSP it shows delivered, read, replied, clicked and ordered.</li>
+    <li><strong>Email Campaigns.</strong> Festival and operator emails with audience rules, unsubscribe handling and delivery tracking. Dry-run by default.</li>
+    <li><strong>AI help, human-run.</strong> Business suggestions and fix guidance are written by an admin running a tool on their own PC, then checked and imported. The dashboard itself never calls an AI service, and customer or operator personal data is kept out of the prompts.</li>
+  </ul>
+</section>
+
+<section id="data">
+  <h2>10. The database</h2>
+  <p>One SQLite file, <code>monitor.db</code>, on a Docker volume. About 45 tables, in these groups:</p>
+  <div class="scroll"><table>
+    <tr><th>Group</th><th>Main tables</th><th>Holds</th></tr>
+    <tr><td>Access</td><td><code>admin_users</code>, <code>api_keys</code>, <code>admin_audit_log</code></td><td>Logins and roles (hashed), one hashed key per CSP, every admin action</td></tr>
+    <tr><td>Fleet state</td><td><code>csps</code>, <code>events</code>, <code>incidents</code>, <code>csp_links</code>, <code>csp_groups</code></td><td>Latest known state per CSP, state changes, open and resolved problems, sub-code links, groups</td></tr>
+    <tr><td>Diagnosis</td><td><code>device_diagnosis</code>, <code>device_issues</code>, <code>diagnosis_outcomes</code>, <code>diagnosis_feedback</code>, <code>issue_fixes</code>, <code>rd_state_changes</code>, <code>fleet_alerts</code>, <code>detection_settings</code></td><td>Findings, issue lifecycle, learning data, "I fixed this" records, outage inputs, editable thresholds</td></tr>
+    <tr><td>Software and printers</td><td><code>software_requirements</code>, <code>terminal_registry</code>, <code>csp_registry</code></td><td>Required vendor versions, terminal-ID mapping, known CSP codes and names</td></tr>
+    <tr><td>Enrollment and updates</td><td><code>enrollments</code>, <code>agent_releases</code>, <code>rollouts</code>, <code>update_deployments</code></td><td>Pending PCs, signed releases, rollouts and each CSP's progress</td></tr>
+    <tr><td>Campaigns</td><td><code>email_campaigns</code>, <code>email_campaign_recipients</code>, <code>email_attempts</code>, <code>email_events</code>, <code>email_suppressions</code>, <code>operator_*</code>, <code>campaign_operators</code></td><td>Email campaigns, per-recipient send state, opens and clicks, opt-outs, operator lists</td></tr>
+    <tr><td>AI and growth</td><td><code>ai_generations</code>, <code>ai_feedback</code>, <code>ai_eval_runs</code>, <code>ai_guidance</code>, <code>gi_*</code>, <code>call_leads</code>, <code>call_lead_events</code></td><td>AI drafts and ratings, guidance, growth snapshots, sales leads</td></tr>
+  </table></div>
+  <p>Device Sales keeps its orders and outreach history in JSON files (<code>csps.json</code>, <code>state.json</code>) on the same volume; moving them into SQLite is a planned later change.</p>
+</section>
+
+<section id="security">
+  <h2>11. Security and privacy</h2>
+  <div class="scroll"><table>
+    <tr><th>Concern</th><th>Protection</th></tr>
+    <tr><td>API keys</td><td>Only the SHA-256 hash is stored; the PC makes its own key; a key works only for the CSP it was issued to</td></tr>
+    <tr><td>Passwords</td><td>Salted hashes; viewers get a one-time temporary password and must change it; admin passwords are changed only by the admin</td></tr>
+    <tr><td>Web attacks</td><td>CSRF token on every form, strict Content-Security-Policy (no inline scripts), clickjacking and sniffing headers, secure cookies when behind HTTPS</td></tr>
+    <tr><td>Abuse</td><td>Login attempts and reports are rate limited; request size is capped at 64 KB</td></tr>
+    <tr><td>Updates</td><td>Ed25519 signature, per-file hashes, sequence numbers (no downgrade), automatic rollback; no server-supplied command ever runs</td></tr>
+    <tr><td>Roles</td><td>Viewers can only read; enforced on the server</td></tr>
+    <tr><td>Audit</td><td>Logins, key actions, link changes, approvals and rollouts are recorded with who and when</td></tr>
+    <tr><td>Data collected</td><td>Device and software facts only. No transaction, account or passbook data. Printer log reading keeps only event time and kind.</td></tr>
+  </table></div>
+</section>
+
+<section id="ops">
+  <h2>12. Running and supporting it</h2>
+  <ul>
+    <li><strong>Server:</strong> Docker Compose; rebuild with <code>sudo docker compose up -d --build</code> in the project folder on the server. Secrets (session key, SMTP, WhatsApp mode) come from the server's environment file, never from the image.</li>
+    <li><strong>Health:</strong> <code>/health</code> (process alive) and <code>/readiness</code> (database reachable), both public and free of secrets.</li>
+    <li><strong>Backup:</strong> copy <code>monitor.db</code> out of the container before any planned server work.</li>
+    <li><strong>Background jobs</strong> (campaign sender, Device Sales timers, daily sheet refresh) run only when their worker switch is on.</li>
+    <li><strong>Tests:</strong> about 725 server tests and 487 agent tests, run with Python's <code>unittest</code>.</li>
+    <li><strong>Releases:</strong> a signed agent release plus a fresh <code>Vaidya-Setup.zip</code> for new installs. Existing PCs receive updates through Agent Updates.</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>13. Known limits (be upfront with a new reader)</h2>
+  <ul>
+    <li>Detection is only as good as what Windows and the vendor programs expose. The system can say "unverified" but cannot see inside a device.</li>
+    <li>A false alarm can happen when a rule rests on a wrong assumption; each one reported by a CSP is traced and the rule corrected (see the next section for the latest).</li>
+    <li>The L0 and L1 label depends on the RD service name appearing in the scanner status. Both scanners on one PC may show only one label.</li>
+    <li>Sub codes count as extra CSPs in fleet totals and outage percentages.</li>
+    <li>Agent fixes reach a PC only after that PC receives the signed update.</li>
+    <li>The Device Sales JSON files are not yet in the database; WhatsApp sending depends on Eko's WhatsApp Bulk Sender.</li>
+    <li>Windows only; the agent is not available for other systems.</li>
+  </ul>
+</section>
+
+<section id="recent">
+  <h2>14. Recent changes</h2>
+  <div class="scroll"><table>
+    <tr><th>Change</th><th>Why it matters</th></tr>
+    <tr><td>Epson Puras service check (required version 2.0.24.5)</td><td>Detects a missing, stopped or outdated Epson helper service on passbook printers</td></tr>
+    <tr><td>Passbook printer log checks</td><td>Finds port failures, jams, status errors and print failures from the printer program's own log</td></tr>
+    <tr><td>Sub codes and L0/L1 scanner label</td><td>A CSP with scanners on two PCs shows both under one main code</td></tr>
+    <tr><td>Epson printer false alarm fixed (agent 2.4.9)</td><td>Epson USB passbook printers print directly through Epson's library, not a Windows printer, so "no Windows printer" is no longer called "driver missing"</td></tr>
+    <tr><td>Call leads visible to RMs; red "Fix it" button; repeating pop-up; Hindi WhatsApp templates</td><td>Usability and field-team access</td></tr>
+  </table></div>
+</section>
+
+<section id="words">
+  <h2>15. Glossary</h2>
+  <div class="scroll"><table>
+    <tr><th>Term</th><th>Meaning</th></tr>
+    <tr><td>CSP</td><td>Customer Service Point: a small banking shop run by an operator</td></tr>
+    <tr><td>Sub code</td><td>A second CSP code for another PC of the same CSP</td></tr>
+    <tr><td>Agent</td><td>The program on the CSP's PC that checks and reports</td></tr>
+    <tr><td>Heartbeat</td><td>One report from the agent (every 5 minutes)</td></tr>
+    <tr><td>Finding / issue / incident</td><td>A diagnosed problem; its tracked lifecycle; the open-and-resolved record</td></tr>
+    <tr><td>RD service</td><td>Registered Device service: the vendor program that lets a fingerprint scanner work with banking apps</td></tr>
+    <tr><td>L0 / L1</td><td>Scanner types: L1 reads fingerprints, L0 reads irises</td></tr>
+    <tr><td>Puras</td><td>Epson's helper service used by the passbook printer</td></tr>
+    <tr><td>PLQ / PR2</td><td>Epson passbook printer family / a passbook printer emulation required by the bank</td></tr>
+    <tr><td>AePS</td><td>Aadhaar-enabled payment system: a transaction type that needs the biometric scanner</td></tr>
+    <tr><td>Rollout / pilot</td><td>Giving a signed update to chosen CSPs; a first small group</td></tr>
+    <tr><td>RM / DC / TECH</td><td>Relationship manager, data collector, technician: view-only accounts</td></tr>
+  </table></div>
+</section>
+
+<footer>Vaidya (CSP Device Monitor). Written from the project's source code and existing notes, November 2026. The repository's older ARCHITECTURE.md describes the first version only.</footer>
+</div>

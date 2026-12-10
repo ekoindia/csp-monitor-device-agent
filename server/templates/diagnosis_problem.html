@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} - Diagnosis Outcomes - Vaidya{% endblock %}
+{% block body %}
+<p class="note"><a href="{{ url_for('ui.diagnosis_learning', days=days, lho=lho, csp=csp) }}">&larr; Diagnosis outcomes</a></p>
+<h1><code>{{ code }}</code> <span class="note">({{ device }}, last {{ days }} days)</span></h1>
+<p class="note">Which PCs had this problem. PCs with a problem open right now come first, then the ones with the most finished cases. This page only describes; it changes nothing.
+  {% if csp or lho %}Filtered{% if lho %} to LHO {{ lho }}{% endif %}{% if csp %} to CSPs matching &ldquo;{{ csp }}&rdquo;{% endif %}.{% endif %}</p>
+<div class="panel">
+  <table>
+    <thead><tr><th>PC</th><th>LHO</th><th>Open now</th><th>Finished cases</th><th>Cleared on their own</th><th>Came back &le;3 days</th><th>Typical time to clear</th><th>Last seen</th><th>Recent cases</th></tr></thead>
+    <tbody>
+    {% for p in pcs %}
+      <tr>
+        <td><a href="{{ url_for('ui.csp_detail', csp_id=p.csp_id) }}">{{ p.name or p.csp_id }}</a><div class="note">{{ p.csp_id }}</div></td>
+        <td>{{ p.lho or '-' }}</td>
+        <td>{% if p.open_now %}<span class="badge badge-amber"><span class="dot"></span>Open</span>{% else %}-{% endif %}</td>
+        <td>{{ p.cases }}</td><td>{{ p.self_resolved }}</td><td>{{ p.recurred }}</td>
+        <td>{{ (p.median_minutes ~ ' min') if p.median_minutes is not none else '-' }}</td>
+        <td title="{{ p.last_seen | ist }}">{{ p.last_seen | relative_time }}</td>
+        <td class="note">{% for e in p.episodes %}<div>{{ e.first_seen | ist }} &middot; {{ e.minutes }} min &middot; {{ 'cleared on its own' if e.resolution == 'self_resolved' else 'after a fix' }}{{ ' &middot; came back' | safe if e.recurred }}</div>{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="note">No PC matches in this period.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

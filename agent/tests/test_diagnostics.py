@@ -489,5 +489,41 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(h._dev(h._load(), "gps")["transitions"], [])
 
 
+class LocalPageEvidenceTests(unittest.TestCase):
+    def test_the_page_reuses_recent_evidence_and_never_treats_missing_evidence_as_healthy(self):
+        import time as _t
+        dg._last_evidence["data"], dg._last_evidence["t"] = None, 0.0
+        self.assertIsNone(dg.latest_evidence())
+        dg._last_evidence["data"], dg._last_evidence["t"] = {"services": []}, _t.time()
+        self.assertEqual(dg.latest_evidence(), {"services": []})
+        dg._last_evidence["t"] = _t.time() - 2000                      # too old: collect again in the background
+        self.assertIsNone(dg.latest_evidence())
+        self.assertTrue(all(v is None for v in dg.empty_evidence().values()))
+        dg._last_evidence["data"], dg._last_evidence["t"] = None, 0.0
+
+
+class StableAfterDropsTests(unittest.TestCase):
+    def _flapped(self):
+        h = dg.History(os.path.join(tempfile.mkdtemp(), "h.json"))
+        h.observe("microatm", True, NOW)
+        for i in range(3):                                   # three drops, each followed by a reconnect
+            h.observe("microatm", False, NOW + timedelta(minutes=10 * i + 1))
+            h.observe("microatm", True, NOW + timedelta(minutes=10 * i + 2))
+        return h
+
+    def test_drops_still_count_shortly_after_the_last_reconnect(self):
+        h = self._flapped()
+        self.assertEqual(h.flaps("microatm", NOW + timedelta(minutes=30)), 3)
+
+    def test_drops_stop_counting_after_three_stable_hours(self):
+        h = self._flapped()
+        self.assertEqual(h.flaps("microatm", NOW + timedelta(hours=3, minutes=30)), 0)
+
+    def test_a_device_that_is_missing_now_keeps_its_drops(self):
+        h = self._flapped()
+        h.observe("microatm", False, NOW + timedelta(hours=5))
+        self.assertGreaterEqual(h.flaps("microatm", NOW + timedelta(hours=6)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

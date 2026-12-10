@@ -47,9 +47,10 @@ def offline_draft(case):
             "centre. If you would like to know more, please speak to {rm_name}.\n\nWith regards,\nTeam Eko")
 
 
-def run(conn, mode="offline", draft_fn=None, actor="eval"):
-    """Run every golden case, store one ai_eval_runs row, return the summary. `draft_fn(case)->(subject, body)` overrides the draft source."""
-    cases = load_cases()
+def run(conn, mode="offline", draft_fn=None, actor="eval", model_label=None, limit=None):
+    """Run every golden case (or the first `limit`), store one ai_eval_runs row, return the summary. `draft_fn(case)->(subject, body)` overrides
+    the draft source; `model_label` names the model in the stored row when it is not the server's configured one."""
+    cases = load_cases()[:limit] if limit else load_cases()
     draft_fn = draft_fn or offline_draft
     details, passed = [], 0
     for case in cases:
@@ -63,6 +64,6 @@ def run(conn, mode="offline", draft_fn=None, actor="eval"):
         details.append({"id": case["id"], "passed": ok, "failed": {k: why for k, (p, why) in checks.items() if not p}})
     conn.execute("INSERT INTO ai_eval_runs (started_at, prompt_version, model, mode, cases_total, cases_passed, details_json) VALUES (?,?,?,?,?,?,?)",
                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), knowledge.PROMPT_VERSION,
-                  drafting.model_name() if mode == "live" else "offline-stand-in", mode, len(cases), passed, json.dumps(details)))
+                  (model_label or drafting.model_name()) if mode == "live" else "offline-stand-in", mode, len(cases), passed, json.dumps(details)))
     conn.commit()
     return {"total": len(cases), "passed": passed, "failed": [d for d in details if not d["passed"]]}

@@ -1,0 +1,119 @@
+{# The "Business growth" tab of Diagnosis Outcomes (administrators only). Included by diagnosis_outcomes.html; uses the g_* variables. #}
+{% macro trend(t) -%}
+  {%- set cls = 'red' if t.label in ('declining', 'stopped') else 'green' if t.label == 'growing' else 'gray' -%}
+  <span class="badge badge-{{ cls }}"><span class="dot"></span>{{ g_labels[t.label] }}</span>
+  {%- if t.pct is not none %}<div class="note">{{ '%+.1f' % t.pct }}%{% if t.basis == 'per_login_day' %} per login day{% endif %}</div>{% endif %}
+{%- endmacro %}
+<p class="note">Every CSP listed on the Fleet page (the ones running the agent), so this list grows with it. Where each one's business is heading, and what a person could do about it.
+  Every figure comes from the Calling Sheet snapshot and the device monitor by fixed rules; the AI only rewords some explanations. Suggestions are for review:
+  nothing is sent and no offer is made from here.</p>
+
+{% if g_failed %}
+<div class="panel" style="border-left:3px solid var(--bad);padding:12px 16px"><strong>The latest sheet import failed</strong> ({{ g_failed.created_at | relative_time }}).
+  The previous good data is still being shown. <span class="note">{{ g_failed.error }}</span></div>
+{% endif %}
+<div class="panel" style="padding:12px 16px;{% if g_fresh.stale %}border-left:3px solid var(--amber){% endif %}">
+  <strong>Data freshness:</strong> {{ g_fresh.message }}
+  {% if g_fresh.has_data %}
+    <div class="note">Newest activity in the data: {{ g_fresh.data_as_of or 'unknown' }} &middot; last import {{ g_fresh.last_sync | relative_time }}
+      {% if g_fresh.partial_months %}&middot; <strong>{{ g_fresh.partial_months | join(', ') }}</strong> is not a complete month, so it is never used for comparisons{% endif %}.</div>
+  {% endif %}
+  <div class="note">To refresh, copy the latest Calling Sheet (.xlsx or .ods) to the server and run
+    <code>python -m growth_intel.cli &lt;file&gt;</code> inside the container (see GROWTH_INTELLIGENCE_AUDIT.md). The sheet itself is never changed.</div>
+</div>
+
+{% if not g_rep %}
+<div class="panel"><p class="note" style="margin:12px">No Calling Sheet data has been imported yet, so there is nothing to analyse.</p></div>
+{% else %}
+{% set ov = g_ov %}
+<div class="kpi-grid cols-auto">
+  <div class="kpi-card tone-brand"><div class="kpi-value">{{ ov.total }}</div><div class="kpi-label">Fleet CSPs</div><div class="kpi-foot">{{ ov.fleet_total }} on the Fleet page{% if ov.fleet_not_in_sheet %} &middot; {{ ov.fleet_not_in_sheet }} not in the sheet (no business numbers){% endif %}</div></div>
+  <div class="kpi-card tone-ok"><div class="kpi-value">{{ ov.txn_growing }}</div><div class="kpi-label">Transactions growing</div><div class="kpi-foot">{{ ov.txn_stable }} stable</div></div>
+  <div class="kpi-card tone-bad"><div class="kpi-value">{{ ov.txn_declining }}</div><div class="kpi-label">Transactions declining or stopped</div></div>
+  <div class="kpi-card tone-bad"><div class="kpi-value">{{ ov.commission_declining }}</div><div class="kpi-label">Commission declining</div><div class="kpi-foot">{{ ov.commission_growing }} growing</div></div>
+  <div class="kpi-card tone-amber"><div class="kpi-value">{{ ov.needs_business_support }}</div><div class="kpi-label">Need business-development support</div></div>
+  <div class="kpi-card tone-amber"><div class="kpi-value">{{ ov.needs_technical }}</div><div class="kpi-label">Possible technical cause to check</div><div class="kpi-foot">{{ ov.possible_disruption }} with a declining trend</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ ov.high }}</div><div class="kpi-label">High priority</div><div class="kpi-foot">{{ ov.with_opportunity }} with any suggestion</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ ov.inactive }}</div><div class="kpi-label">Inactive, need reactivation</div></div>
+</div>
+{% set im = g_impact %}
+{% set mlabel = {'total_txn': 'Total transactions', 'matm_txn': 'Micro-ATM transactions', 'passbook_prints': 'Passbook prints', 'commission': 'Commission'} %}
+<div class="panel" style="padding:12px 16px">
+  <strong>Has the agent helped?</strong>
+  {% if im.status == 'ok' %}
+    <div class="note">For each Fleet CSP: its average over up to 3 complete months before the agent started, against every complete month after it (the start month is left out).
+      The other CSPs in the sheet are measured over the same months (reference start month {{ im.reference_month }}). This is an <strong>observed difference</strong>, not proof that the agent caused it:
+      seasons, other support and other changes also move these numbers.</div>
+    <table><thead><tr><th>Measure</th><th>Fleet CSPs (median change)</th><th>Other CSPs (median change)</th><th>Difference</th></tr></thead><tbody>
+    {% for k, e in im.metrics.items() %}
+      <tr><td>{{ mlabel[k] }}</td>
+        {% if e.enough %}<td>{{ '%+.1f' % e.fleet_median }}% <span class="note">({{ e.fleet_n }} CSPs)</span></td><td>{{ '%+.1f' % e.control_median }}% <span class="note">({{ e.control_n }} CSPs)</span></td>
+          <td><strong>{{ '%+.1f' % e.difference }} points</strong></td>
+        {% else %}<td colspan="3" class="note">Not enough CSPs with usable figures yet ({{ e.fleet_n }} Fleet, {{ e.control_n }} others).</td>{% endif %}</tr>
+    {% endfor %}</tbody></table>
+  {% elif im.status == 'waiting' %}
+    <div class="note"><strong>Not measurable yet.</strong> The agents started around {{ im.reference_month }} (earliest {{ im.earliest_start }}), but the latest complete month in the sheet is
+      {{ im.latest_complete_month or 'unknown' }}. A complete month <em>after</em> the agent started is needed. Import a fresh Calling Sheet once that month has ended and this fills in by itself.</div>
+  {% elif im.status == 'no_before' %}
+    <div class="note"><strong>Not measurable yet.</strong> The sheet has no complete month from before the agents started ({{ im.reference_month }}).</div>
+  {% else %}
+    <div class="note">No agent start dates are available yet.</div>
+  {% endif %}
+</div>
+{% if ov.ai_notes %}<p class="note">{{ ov.ai_notes }} CSP{{ 's' if ov.ai_notes != 1 }} below carry AI-written text (suggested action and explanation). The numbers, priority and category come from the system; the AI text was checked automatically, and a person should still read it.</p>{% endif %}
+<p class="note">Comparison months: transactions {{ g_rep.dataset.latest_two('total_txn') | join(' to ') if g_rep.dataset.latest_two('total_txn') else 'not available' }};
+  commission {{ g_rep.dataset.latest_two('commission') | join(' to ') if g_rep.dataset.latest_two('commission') else 'not available' }}.
+  "Possible technical cause" is a possible link only: failed transactions are not recorded, so cause is never claimed.</p>
+
+<div class="table-card">
+  <form method="get" class="toolbar" role="search">
+    <input type="hidden" name="view" value="growth">
+    <input name="q" value="{{ g_f.q }}" placeholder="CSP code or name" aria-label="Search">
+    <select name="lho" class="auto-submit" aria-label="LHO"><option value="">All LHOs</option>{% for v in g_options.lho %}<option {{ 'selected' if g_f.lho == v }}>{{ v }}</option>{% endfor %}</select>
+    <select name="rm" class="auto-submit" aria-label="RM"><option value="">All RMs</option>{% for v in g_options.rm %}<option {{ 'selected' if g_f.rm == v }}>{{ v }}</option>{% endfor %}</select>
+    <select name="category" class="auto-submit" aria-label="Category"><option value="">All categories</option>{% for v in g_options.category %}<option {{ 'selected' if g_f.category == v }}>{{ v }}</option>{% endfor %}</select>
+    <select name="opp" class="auto-submit" aria-label="Opportunity"><option value="">All opportunities</option>{% for v in g_options.opp %}<option {{ 'selected' if g_f.opp == v }}>{{ v }}</option>{% endfor %}</select>
+    <select name="priority" class="auto-submit" aria-label="Priority"><option value="">Any priority</option>{% for v in ('High', 'Medium', 'Low') %}<option {{ 'selected' if g_f.priority == v }}>{{ v }}</option>{% endfor %}</select>
+    <select name="trend" class="auto-submit" aria-label="Transaction trend"><option value="">Any transaction trend</option>{% for k in ('declining', 'stopped', 'stable', 'growing', 'inactive', 'low_base') %}<option value="{{ k }}" {{ 'selected' if g_f.trend == k }}>{{ g_labels[k] }}</option>{% endfor %}</select>
+    <label class="toggle-label"><input type="checkbox" name="only" value="1" {{ 'checked' if g_f.only == '1' }} class="auto-submit"> With a suggestion only</label>
+    <button type="submit" class="btn">Apply</button>
+    <a href="{{ url_for('ui.diagnosis_learning', view='growth') }}">Clear</a>
+    <a href="{{ url_for('ui.growth_csv', lho=g_f.lho, rm=g_f.rm, category=g_f.category, opp=g_f.opp, priority=g_f.priority, trend=g_f.trend, q=g_f.q, only=g_f.only) }}">Download (CSV)</a>
+  </form>
+</div>
+<p class="note">{{ g_total }} CSP{{ 's' if g_total != 1 }} match{% if g_total > g_limit %}; showing the first {{ g_limit }} (the CSV has all of them){% endif %}.</p>
+
+<div class="panel">
+  <table>
+    <thead><tr><th>CSP</th><th>Transactions</th><th>Commission</th><th>Device monitor</th><th>Opportunity</th><th>Suggested action</th><th>Priority</th></tr></thead>
+    <tbody>
+    {% for r in g_rows %}
+      <tr>
+        <td><a href="{{ url_for('ui.growth_csp', code=r.code) }}">{{ r.code }}</a>{% if r.name %}<div class="note">{{ r.name }}</div>{% endif %}
+          {% if r.in_sheet %}<div class="note">{{ r.profile.lho or '-' }} &middot; {{ r.profile.rm or '-' }} &middot; {{ r.profile.category or '-' }}</div>{% endif %}
+          <div class="note">Agent since {{ r.impact.agent_since or 'unknown' }}</div></td>
+        {% if r.in_sheet %}<td>{{ trend(r.txn) }}</td>
+        <td>{{ trend(r.commission) }}</td>
+        {% else %}<td colspan="2" class="note">Not in the imported Calling Sheet, so there are no business numbers for this CSP yet.</td>{% endif %}
+        <td class="note">{{ r.diagnosis }}</td>
+        <td>{% if r.primary %}{{ r.primary.category }}{% if r.opportunities | length > 1 %}<div class="note">+{{ r.opportunities | length - 1 }} more</div>{% endif %}{% else %}-{% endif %}</td>
+        <td class="note">
+          {% if r.ai_note and r.ai_note.action_text %}
+            <div><strong>Suggested action (AI):</strong> {{ r.ai_note.action_text }}</div>
+            <div style="margin-top:6px"><strong>Why:</strong> {{ r.ai_note.text }}</div>
+            {% if r.primary %}<details style="margin-top:4px"><summary>Rules' baseline</summary>{{ r.primary.action }}<div>Confidence: {{ r.primary.confidence }}</div></details>{% endif %}
+          {% else %}
+            {{ r.primary.action if r.primary else '-' }}{% if r.primary %}<div>Confidence: {{ r.primary.confidence }}</div>{% endif %}
+            {% if r.ai_note %}<div style="margin-top:6px;border-left:2px solid var(--accent);padding-left:8px"><strong>AI explanation</strong><br>{{ r.ai_note.text }}</div>{% endif %}
+          {% endif %}</td>
+        <td>{% if r.primary %}<span class="badge badge-{{ 'red' if r.primary.priority == 'High' else 'amber' if r.primary.priority == 'Medium' else 'gray' }}"><span class="dot"></span>{{ r.primary.priority }}</span>{% else %}-{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="note">No CSP matches these filters.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="note">Names appear only for CSPs that also run the agent: the sheet's names, phone numbers and emails are deliberately not stored here.
+  Slab-qualification opportunities are not shown because the sheet does not give the thresholds.</p>
+{% endif %}

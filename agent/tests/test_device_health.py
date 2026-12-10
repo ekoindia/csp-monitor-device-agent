@@ -411,6 +411,20 @@ class PrinterNotFoundIsConfirmedTests(unittest.TestCase):
         self.assertFalse(p["present"])
         self.assertIn("not found", p["status"])
 
+    def test_a_label_name_is_matched_to_the_windows_driver_name(self):
+        drv = {"name": "EPSON PLQ-50 ESC/P2", "ok": True, "status": "idle (ready)"}
+        self.assertTrue(self._check([drv, self.PDF])["printer"]["present"])          # typed 'EPSON PLQ-50CSK'
+
+    def test_the_only_epson_usb_device_is_accepted_for_an_epson_name(self):
+        usb = {"name": "USB Printing Support", "class": "USBDevice", "vid": "04B8", "ok": True, "status": "OK"}
+        self.assertTrue(dh.printer_status("EPSON PLQ-50CSK", [usb, self.PDF])["present"])
+
+    def test_two_different_epson_models_are_never_guessed_between(self):
+        a = {"name": "EPSON PLQ-22 ESC/P2", "ok": True, "status": "idle (ready)"}
+        b = {"name": "EPSON PLQ-50 ESC/P2", "ok": True, "status": "idle (ready)"}
+        self.assertTrue(dh.printer_status("EPSON PLQ-50CSK", [a, b])["present"])      # only the PLQ-50 fits
+        self.assertFalse(dh.printer_status("EPSON PLQ-30X", [a, b])["present"])
+
     def test_a_printer_never_seen_is_reported_not_found_at_once(self):
         p = self._check([self.PDF])["printer"]
         self.assertFalse(p["present"])

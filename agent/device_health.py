@@ -255,19 +255,43 @@ def resolve_microatm(manual_name: str, usb_devices: list = None) -> str:
         return manual_name
 
 
-def _run_ps(script: str, timeout: int = _PS_TIMEOUT):
+# A slow PC (weak hardware, antivirus inspecting every new process) can need minutes for one scan. The time limit therefore
+# adapts: it doubles after a scan that timed out (up to _PS_TIMEOUT_MAX) and follows twice the time a scan really took.
+_PS_TIMEOUT_MAX = 150
+_scan_limit = {"seconds": _PS_TIMEOUT}
+
+
+def current_scan_timeout() -> int:
+    return int(_scan_limit["seconds"])
+
+
+def _note_scan(elapsed: float, timed_out: bool) -> None:
+    cur = _scan_limit["seconds"]
+    if timed_out:
+        _scan_limit["seconds"] = min(_PS_TIMEOUT_MAX, cur * 2)
+    else:
+        _scan_limit["seconds"] = min(_PS_TIMEOUT_MAX, max(_PS_TIMEOUT, int(elapsed * 2)))
+
+
+def _run_ps(script: str, timeout: int = None):
     """Run a PowerShell script, return parsed JSON (list/dict) or None on any
     failure (PowerShell missing, timeout, empty/bad output). Never raises."""
+    timeout = timeout or current_scan_timeout()
+    started = time.time()
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True, text=True, timeout=timeout,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        _note_scan(time.time() - started, False)
         out = (r.stdout or "").strip()
         if not out:
             return None
         return json.loads(out)
+    except subprocess.TimeoutExpired:
+        _note_scan(time.time() - started, True)
+        return None
     except Exception:
         return None
 
@@ -471,6 +495,32 @@ def _find_by_name_or_prefix(configured_name: str, devices: list):
     return matches[0] if len(matches) == 1 else None
 
 
+def _find_by_model(configured_name: str, devices: list):
+    """Last-chance match for a printer whose typed or saved name differs from the name Windows shows, e.g. 'EPSON PLQ-50CSK'
+    (the label) against 'EPSON PLQ-50 ESC/P2' (the driver name). Same maker word AND a model word that starts the same way
+    ('plq-50' / 'plq-50csk'), and only when exactly ONE present device fits: never a guess between two printers. An Epson
+    (USB vendor 04B8) is also accepted when it is the only Epson device present and the configured name says Epson."""
+    cfg = (configured_name or "").strip().lower()
+    if not cfg:
+        return None
+    brand = cfg.split()[0]
+    cfg_tokens = [t for t in _model_tokens(cfg) if len(t) >= 5]
+    hits = []
+    for d in devices or []:
+        name = str(d.get("name", "")).lower()
+        if brand not in name and brand not in str(d.get("vendor", "")).lower():
+            continue
+        if any(a.startswith(b) or b.startswith(a) for a in cfg_tokens for b in _model_tokens(name) if len(b) >= 5):
+            hits.append(d)
+    if len(hits) == 1:
+        return hits[0]
+    if not hits and brand == "epson":
+        epsons = [d for d in devices or [] if str(d.get("vid", "")).upper() == "04B8"]
+        if len(epsons) == 1:
+            return epsons[0]
+    return None
+
+
 def printer_status(configured_name: str, printers: list = None) -> dict:
     """Health of the ONE printer the CSP configured as their passbook printer.
     Pass an already-fetched `printers` list to reuse one scan instead of
@@ -480,7 +530,7 @@ def printer_status(configured_name: str, printers: list = None) -> dict:
     if not configured_name:
         return {"configured": False, "present": False, "ok": False, "status": "not configured"}
     printers = list_printers() if printers is None else printers
-    match = _find_by_name_or_prefix(configured_name, printers)
+    match = _find_by_name_or_prefix(configured_name, printers) or _find_by_model(configured_name, printers)
     if match:
         return {"configured": True, "present": True, "ok": match["ok"], "status": match["status"],
                 "recognised": is_recognised(match, _KNOWN_PRINTER_BRANDS), "_row": match}
@@ -856,7 +906,7 @@ def check(printer_name: str, microatm_name: str, software_process: str = "",
     App Control/antivirus stalling a spawned process, a genuinely hung WMI
     query, ...) - the caller (an HTTP request) must never hang forever.
     Never raises."""
-    result = run_with_ceiling(_check_impl, _CHECK_HARD_TIMEOUT,
+    result = run_with_ceiling(_check_impl, _CHECK_HARD_TIMEOUT + (current_scan_timeout() - _PS_TIMEOUT),
                               printer_name, microatm_name, software_process,
                               biometric_name, gps_name, confirmed)
     if result is not None:

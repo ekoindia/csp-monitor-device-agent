@@ -8,7 +8,7 @@
    python tools/make_installer_zip.py --server-url https://your-server --out tools/dist
    ```
    It contains the server address and the **public** release key only. It refuses to include any config/history/state file.
-3. Send `CSP-Device-Monitor-Setup.zip` to the CSP.
+3. Send `Vaidya-Setup.zip` to the CSP.
 4. When the CSP finishes, the new PC appears under **Enrollments** as *pending*. Check the name/code and **Approve**
    (or tick *pre-approve* for that CSP beforehand). If the CSP already had an agent, a new PC is shown as a **replacement**
    and needs an explicit confirmation — it never silently overwrites the existing one.

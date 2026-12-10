@@ -90,3 +90,30 @@ document.addEventListener("click", function (e) {
     w.appendChild(t);
   }
 })();
+
+
+/* "I fixed this" note: grow with the text so 2-3 lines (or more) are always fully visible, and count the characters. */
+(function () {
+  function size(t) { t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
+  function count(t) {
+    var box = t.closest(".fixbox-field"), n = box && box.querySelector("[data-fix-count]");
+    if (!n) return;
+    n.textContent = t.value.length;
+    n.parentNode.classList.toggle("is-near", t.value.length >= 260);
+  }
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute("data-fix-note")) { size(e.target); count(e.target); }
+  });
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
+    if (!d || !d.querySelector || !d.open || !d.classList.contains("fixbox")) return;
+    var t = d.querySelector("[data-fix-note]"), pick = d.querySelector("select");
+    if (t) size(t);
+    if (pick) pick.focus();
+  }, true);
+  // a fix panel closes when you click anywhere else on the page
+  document.addEventListener("click", function (e) {
+    var open = document.querySelectorAll("details.fixpop[open]");
+    for (var i = 0; i < open.length; i++) if (!open[i].contains(e.target)) open[i].removeAttribute("open");
+  });
+})();

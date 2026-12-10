@@ -134,6 +134,13 @@ def _migrate_device_issues(conn):
             conn.execute(f"ALTER TABLE device_issues ADD COLUMN {name} {ddl}")
 
 
+def _migrate_gi_ai_notes(conn):
+    """The AI-written suggested action was added after the table first shipped."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(gi_ai_notes)").fetchall()}
+    if existing and "action_text" not in existing:
+        conn.execute("ALTER TABLE gi_ai_notes ADD COLUMN action_text TEXT")
+
+
 def setup():
     with get_connection() as conn:
         with open(SCHEMA, "r", encoding="utf-8") as f:
@@ -148,6 +155,7 @@ def setup():
         _migrate_admin_users(conn)
         _migrate_api_keys_table(conn)
         _migrate_device_issues(conn)
+        _migrate_gi_ai_notes(conn)
         import software
         software.seed_defaults(conn)
         conn.commit()

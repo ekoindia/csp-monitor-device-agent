@@ -1,4 +1,4 @@
-/* CSP Device Monitor - design system. One stylesheet for every admin page (served from 'self', allowed by the CSP). */
+/* Vaidya - design system. One stylesheet for every admin page (served from 'self', allowed by the CSP). */
 :root {
   --brand: #0B5663; --brand-dark: #083F4A; --brand-darker: #062F37; --accent: #12A6A0; --accent-ink: #0B7C78;
   --brand-orange: #F5A623;
@@ -326,3 +326,60 @@ details.more { margin-top: 10px; font-size: 0.84rem; } details.more summary { cu
 .is-loading svg { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 tr[data-href] { cursor: pointer; }
+
+
+/* "I fixed this": a clear button that opens a roomy form (the note grows with what is typed). */
+.fixbox { margin-top: 10px; }
+.fixbox > summary { list-style: none; }
+.fixbox > summary::-webkit-details-marker { display: none; }
+.fixbox-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 7px 14px; border: 1px solid #DC2626; border-radius: 8px; color: #B91C1C; background: var(--surface); font-weight: 600; font-size: 0.88rem; user-select: none; }
+.fixbox-toggle:hover { background: #FEF2F2; }
+.fixbox[open] > .fixbox-toggle { background: #DC2626; border-color: #DC2626; color: #fff; }
+.fixbox-form { margin-top: 10px; padding: 14px 16px; max-width: 640px; background: var(--canvas); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 12px; }
+.fixbox-field { display: flex; flex-direction: column; gap: 5px; }
+.fixbox-field label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.fixbox-field select, .fixbox-field textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem; }
+.fixbox-field textarea { min-height: 76px; resize: vertical; line-height: 1.45; overflow: hidden; }
+.fixbox-field select:focus, .fixbox-field textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.fixbox-count { align-self: flex-end; font-size: 0.74rem; color: var(--faint); }
+.fixbox-count.is-near { color: #B45309; font-weight: 600; }
+.fixbox-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.fixbox-hint { font-size: 0.8rem; color: var(--muted); flex: 1 1 220px; }
+
+/* The button sits at the top right of each device card; its form opens as a panel beneath it. */
+.fixpop { position: relative; margin: 0 0 0 auto; }
+.fixpop-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 25; width: min(420px, 88vw); max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .18); }
+.fixpop-panel .fixbox-form { margin-top: 0; max-width: none; }
+.fixpop-panel .fixbox-form + .fixpop-title, .fixpop-panel .fixbox-form + .fixbox-form { margin-top: 12px; }
+.fixpop-title { font-weight: 700; font-size: 0.86rem; color: var(--ink); margin: 0 0 6px; }
+
+/* The supplied Eko KIOSK logo (static/img/eko-logo.png) is a blue tile: show it whole, with no dark box around it. */
+.logo-box:has(img) { background: #00668F; padding: 0; overflow: hidden; height: 44px; min-width: 0; }
+.logo-box:has(img) img { max-height: 44px; max-width: none; height: 44px; width: auto; }
+.sidebar-collapsed .logo-box:has(img) img { height: 36px; max-width: 52px; object-fit: cover; }
+
+/* Problem pop-up (static/alerts.js): top right, below the top bar, stays until it is dismissed. */
+.vp-toast { position: fixed; top: 76px; right: 20px; z-index: 60; width: min(400px, calc(100vw - 32px)); background: var(--surface); border: 1px solid #FECACA; border-left: 5px solid var(--bad); border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 23, 42, .22); padding: 14px 16px; animation: vp-in .22s ease-out; display: flex; flex-direction: column; max-height: calc(100vh - 96px); }
+@keyframes vp-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vp-toast { animation: none; } }
+.vp-head { display: flex; align-items: flex-start; gap: 10px; }
+.vp-dot { width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--bad); flex-shrink: 0; box-shadow: 0 0 0 4px rgba(220, 38, 38, .15); }
+.vp-title { flex: 1; display: flex; flex-direction: column; }
+.vp-title strong { font-size: 1rem; color: var(--ink); }
+.vp-sub { font-size: 0.8rem; color: var(--muted); }
+.vp-x { background: none; border: 0; font-size: 1.5rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 2px; }
+.vp-x:hover { color: var(--ink); }
+.vp-list { list-style: none; margin: 10px 0 0; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.vp-head, .vp-actions, .vp-remind, .vp-link { flex-shrink: 0; }
+.vp-list li { padding: 8px 10px; background: var(--canvas); border-radius: 8px; }
+.vp-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.86rem; }
+.vp-what { margin-top: 3px; font-size: 0.82rem; color: var(--muted); }
+.vp-sev { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 2px 7px; border-radius: 999px; background: #FEF3C7; color: #92400E; }
+.vp-sev-critical { background: #FEE2E2; color: #991B1B; }
+.vp-sev-high { background: #FFEDD5; color: #9A3412; }
+.vp-new { font-size: 0.68rem; font-weight: 700; color: #fff; background: var(--bad); padding: 2px 7px; border-radius: 999px; }
+.vp-more { margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+.vp-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.vp-remind { display: block; margin-top: 10px; font-size: 0.78rem; color: var(--muted); }
+.vp-remind select { margin-left: 4px; font-size: 0.78rem; padding: 2px 4px; }
+.vp-link { display: block; margin-top: 8px; background: none; border: 0; padding: 0; font-size: 0.78rem; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }

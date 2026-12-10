@@ -3,9 +3,11 @@
 Every state-changing action is a POST (CSRF is enforced for all ui_bp POSTs in app.py), goes through
 `updates.py` / `registry.py` (which raise UpdateError with a plain-language reason), and is written to the audit log.
 """
+import csv
+import io
 import logging
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import Response, flash, redirect, render_template, request, session, url_for
 
 import registry
 import software
@@ -74,6 +76,7 @@ def _updates_view(conn):
             capability = "Legacy agent - needs the one-time bootstrap"
         rows.append({
             "csp_id": c["csp_id"], "name": c["name"] or c["csp_id"], "version": c["agent_version"] or "unknown",
+            "vkey": _version_key(c["agent_version"] or "unknown"), "is_v1": str(c["agent_version"] or "").startswith("1."),
             "sequence": c["agent_sequence"], "capable": bool(c["update_capable"]), "capability": capability,
             "last_seen": c["last_seen"], "state": state, "deployment": d,
             "target": d["target_version"] if d else "", "status": (updates.display_status(d["status"], state) if d else ""),
@@ -93,6 +96,33 @@ def agent_updates():
     with get_connection() as conn:
         view = _updates_view(conn)
     return render_template("updates.html", **view)
+
+
+def _version_key(v):
+    """'1.9.0' -> (1, 9, 0) so versions sort properly; anything unreadable sorts last."""
+    try:
+        return tuple(int(p) for p in str(v).split("."))
+    except ValueError:
+        return (999,)
+
+
+def _cell(v):
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+
+
+@ui_bp.route("/updates/legacy.csv")
+@login_required
+def updates_legacy_csv():
+    """The CSPs whose agent cannot update itself (an older agent without the updater): they need the one-time installer."""
+    with get_connection() as conn:
+        rows = sorted((r for r in _updates_view(conn)["rows"] if not r["capable"]), key=lambda r: (_version_key(r["version"]), r["name"]))
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["csp_code", "name", "agent_version", "status", "last_heartbeat_utc"])
+    for r in rows:
+        w.writerow([_cell(r["csp_id"]), _cell(r["name"]), _cell(r["version"]), r["state"], r["last_seen"] or ""])
+    return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=csps_that_cannot_self_update.csv"})
 
 
 @ui_bp.route("/updates/upload", methods=["POST"])

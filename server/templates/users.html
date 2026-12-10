@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Users - CSP Device Monitor{% endblock %}
+{% block title %}Users - Vaidya{% endblock %}
 {% block body %}
 <h1>Users</h1>
-<p class="note">Relationship managers (RM) and data collectors (DC) get <strong>view-only</strong> accounts: they can see the fleet, each CSP, software status and diagnosis outcomes, and nothing else. They cannot see API keys, approve PCs, send updates or emails, or open this page. Administrator accounts are not managed here.</p>
+<p class="note">Relationship managers (RM), data collectors (DC) and technicians (TECH) get <strong>view-only</strong> accounts: they can see the fleet, each CSP, software status and diagnosis outcomes, and nothing else. They can also press <strong>I fixed this</strong> on a problem, which only records who fixed it. They cannot see API keys, approve PCs, send updates or emails, or open this page. Administrator accounts are not managed here.</p>
 
 {% if result %}
 <div class="panel">
@@ -20,7 +20,7 @@
   <h2 style="font-size:1.05rem">Add people</h2>
   <form method="post" action="{{ url_for('ui.users_add') }}" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="people">One person per line: <code>login, Full name, RM</code> (or DC). Up to {{ max_bulk }} lines.</label>
+    <label for="people">One person per line: <code>login, Full name, RM</code> (or DC or TECH). Up to {{ max_bulk }} lines.</label>
     <textarea id="people" name="people" rows="8" style="width:100%" placeholder="rm.sharma, Anita Sharma, RM&#10;dc.kumar, Rahul Kumar, DC"></textarea>
     <p class="note">Logins use lower-case letters, numbers, dot, dash or underscore (3-32 characters).</p>
     <div><button class="btn btn-primary" type="submit">Create view-only accounts</button></div>

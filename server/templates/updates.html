@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Agent Updates - CSP Device Monitor{% endblock %}
+{% block title %}Agent Updates - Vaidya{% endblock %}
 {% block body %}
 <h1>Agent Updates</h1>
 <p class="note" style="margin-top:4px">Release a new agent version and roll it out to chosen CSPs. Updates are signed with your offline key, downloaded by each agent over HTTPS, verified, installed with automatic rollback, and only counted as <strong>Successful</strong> after the new version reports healthy.</p>
@@ -95,6 +95,22 @@
   {% endfor %}
   </tbody></table>
   {% endif %}
+</div>
+
+{% set legacy = rows | rejectattr('capable') | sort(attribute='vkey') | list %}
+{% set v1 = legacy | selectattr('is_v1') | list %}
+<div class="panel">
+  <h2 style="font-size:1.05rem">CSPs that cannot update themselves ({{ legacy | length }})</h2>
+  <p><strong>{{ v1 | length }}</strong> of them run a <strong>version 1</strong> agent (the oldest); they are listed first.</p>
+  <p class="note">These run an older agent that has no updater, so a rollout can never reach them. Each one needs the one-time installer (SETUP.bat) once; after that it updates remotely.
+    {% if legacy %}<a href="{{ url_for('ui.updates_legacy_csv') }}">Download this list (CSV)</a>{% endif %}</p>
+  {% if legacy %}
+  <table><thead><tr><th>CSP</th><th>Code</th><th>Agent version</th><th>Status</th><th>Last heartbeat</th></tr></thead><tbody>
+  {% for r in legacy %}
+    <tr><td><a class="row" href="{{ url_for('ui.csp_detail', csp_id=r.csp_id) }}">{{ r.name }}</a></td><td>{{ r.csp_id }}</td><td>{{ r.version }}{% if r.is_v1 %} <span class="badge badge-red"><span class="dot"></span>version 1</span>{% endif %}</td>
+      <td>{{ r.state }}</td><td class="note" title="{{ r.last_seen | ist }}">{{ r.last_seen | relative_time }}</td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<p class="note">Every CSP that has reported can update itself.</p>{% endif %}
 </div>
 
 <div class="panel">

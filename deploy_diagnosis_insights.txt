@@ -1,0 +1,34 @@
+DEPLOY: Diagnosis Outcomes insights (filters, drill-down, repeat list, noisiest PCs, time of day, CSV)
+Server-only change. No agent release needed for this part.
+Files: server/learning.py, server/routes_learning.py, server/templates/diagnosis_outcomes.html, server/templates/diagnosis_problem.html
+
+==== STEP 1 - PC PowerShell ====
+cd C:\Users\ASUS\Downloads\csp-device-monitor\server
+scp -P 2222 learning.py routes_learning.py kapil@indev.eko.in:~/periservice/
+scp -P 2222 templates\diagnosis_outcomes.html templates\diagnosis_problem.html kapil@indev.eko.in:~/periservice/
+
+==== STEP 2 - PC PowerShell ====
+ssh -p 2222 kapil@indev.eko.in
+
+==== STEP 3 - SERVER (run after you are logged in) ====
+cd ~/csp-heartbeat-v2
+APP_DIR=$(dirname "$(find . -name learning.py -path '*server*' -not -path '*/node_modules/*' | head -1)")
+echo "APP_DIR=$APP_DIR"
+mkdir -p ~/backup-insights-$(date +%Y%m%d)
+cp -r "$APP_DIR" ~/backup-insights-$(date +%Y%m%d)/
+cp ~/periservice/learning.py ~/periservice/routes_learning.py "$APP_DIR/"
+cp ~/periservice/diagnosis_outcomes.html ~/periservice/diagnosis_problem.html "$APP_DIR/templates/"
+sudo docker compose up -d --build
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8215/login
+
+(expect 200)
+
+==== CHECK - in the browser ====
+https://indev.eko.in/csp-device-heartbeat/diagnosis-outcomes
+- Filters appear at the top; "PCs where the same problem keeps repeating", "Noisiest PCs" and the time-of-day chart are below the table.
+- Click a problem code: it opens the list of PCs for that problem.
+- "Download table (CSV)" downloads a file.
+
+==== ROLLBACK (server) if anything looks wrong ====
+cp -r ~/backup-insights-<date>/<server folder name>/* "$APP_DIR/"
+sudo docker compose up -d --build

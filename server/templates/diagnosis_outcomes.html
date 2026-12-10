@@ -1,7 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Diagnosis Outcomes - CSP Device Monitor{% endblock %}
+{% block title %}Diagnosis Outcomes - Vaidya{% endblock %}
 {% block body %}
 <h1>Diagnosis outcomes</h1>
+{% if is_admin() %}
+<div class="toolbar" style="margin:0 0 12px">
+  <a class="btn {{ 'btn-primary' if view != 'growth' }}" href="{{ url_for('ui.diagnosis_learning') }}">Problems</a>
+  <a class="btn {{ 'btn-primary' if view == 'growth' }}" href="{{ url_for('ui.diagnosis_learning', view='growth') }}">Business growth</a>
+  <a class="btn {{ 'btn-primary' if view == 'detect' }}" href="{{ url_for('ui.diagnosis_learning', view='detect') }}">Detection ideas</a>
+</div>
+{% endif %}
+{% if view == 'growth' %}
+{% include 'growth_tab.html' %}
+{% elif view == 'detect' %}
+{% include 'detect_tab.html' %}
+{% else %}
 <p class="note">What happened to each problem the agents diagnosed, and what administrators said about the diagnoses (last {{ days }} days).
   This page only <strong>records and describes</strong>. It never changes a diagnosis, a rule or any PC. A problem type needs at least {{ min_episodes }} finished cases before its figures mean much.</p>
 <p class="note">{{ total }} finished case{{ 's' if total != 1 }} from {{ agents }} PC{{ 's' if agents != 1 }} &middot; {{ feedback }} administrator answer{{ 's' if feedback != 1 }}.
@@ -43,7 +55,18 @@
       <tr>
         <td>{{ s.device }}</td><td><a href="{{ url_for('ui.diagnosis_problem', device=s.device, code=s.code, days=days, lho=lho, csp=csp) }}"><code>{{ s.code }}</code></a>
           {% if s.kind %}<div><span class="badge badge-{{ 'amber' if s.kind in ('recurring', 'fault') else 'gray' if s.kind == 'blip' else 'gray' }}"><span class="dot"></span>{{ kinds[s.kind] }}</span></div>{% endif %}
-          {% for kind, text in s.signals %}<div class="note"><span class="badge badge-{{ 'green' if kind == 'good' else 'amber' if kind == 'warn' else 'gray' }}"><span class="dot"></span>{{ kind if kind != 'good' else 'ok' }}</span> {{ text }}</div>{% endfor %}</td>
+          {% for kind, text in s.signals %}<div class="note"><span class="badge badge-{{ 'green' if kind == 'good' else 'amber' if kind == 'warn' else 'gray' }}"><span class="dot"></span>{{ kind if kind != 'good' else 'ok' }}</span> {{ text }}</div>{% endfor %}
+          {% set g = how_to_resolve.get((s.device, s.code)) if how_to_resolve else none %}
+          {% if g %}
+          <details style="margin-top:6px"><summary><strong>How to resolve (AI)</strong>
+            <span class="badge badge-{{ 'red' if g.fix_type == 'vendor_hardware' else 'blue' }}"><span class="dot"></span>{{ fix_types[g.fix_type] }}</span></summary>
+            <div class="note">{{ g.summary }}</div>
+            <ol class="note">{% for st in g.steps %}<li>{{ st }}</li>{% endfor %}</ol>
+            {% if g.vendor_message %}<div class="note"><strong>Tell the vendor:</strong> {{ g.vendor_message }}</div>{% endif %}
+            {% if g.when_to_escalate %}<div class="note"><strong>Escalate when:</strong> {{ g.when_to_escalate }}</div>{% endif %}
+            <div class="note">Checked automatically{% if g.stale %}; written for an earlier description of this problem{% endif %}. A person should confirm before acting.</div>
+          </details>
+          {% endif %}</td>
         <td>{{ s.episodes }}<div class="note">{{ s.self_resolved }} cleared on their own</div></td>
         <td>{{ s.csps }}</td>
         <td>{{ s.open_now }}{% if s.open_now %}<div class="note">on {{ s.open_csps }} PC{{ 's' if s.open_csps != 1 }}</div>{% endif %}</td>
@@ -120,4 +143,5 @@
 </div>
 
 <p class="note">To add your own judgement, open a PC from the Fleet page and answer <em>Was this right?</em> under any open issue.</p>
+{% endif %}
 {% endblock %}

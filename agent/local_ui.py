@@ -8,6 +8,7 @@ where the CSP:
 Everything else (the actual reporting) runs headless in reporter.py.
 """
 import logging
+import threading
 from datetime import date
 
 from flask import Flask, jsonify, render_template_string, request
@@ -246,7 +247,7 @@ function findStep2() {
     out.innerHTML = "";
     if (!d || !d.ok) { out.textContent = (d && d.error) || "Could not read the device list - try again."; return; }
     if (!d.appeared.length) {
-      out.textContent = "Nothing new appeared. Make sure the device is plugged in and switched on, wait a few more seconds, and click Step 2 again.";
+      out.textContent = "Nothing new appeared. Unplug the device, wait 5 seconds, plug it back in, wait 10 seconds and click Step 2 again. (If Windows shows nothing for it, pick it from the dropdown above instead.)";
       return;
     }
     var names = [["printer", "passbook printer"], ["microatm", "micro-ATM"], ["biometric", "fingerprint scanner"], ["gps", "GPS dongle"]];
@@ -378,7 +379,7 @@ function loadStatus() {
   }, function () {
     clearTimeout(slowTimer);
     document.getElementById("msg").textContent = "Could not load status from the agent - is it still running?";
-  }, 120000);   // /status can need ~75 s on a weak PC (check() ceiling) plus diagnostics - 25 s gave up too early
+  }, 240000);   // /status can need minutes on a very slow PC (the scan limit adapts up to 150 s) plus diagnostics
 }
 function saveDevices() {
   document.getElementById("msg").textContent = "Saving...";
@@ -432,9 +433,9 @@ function reportNow() {
     api_key: document.getElementById("apiKey").value
   }, function () {
     document.getElementById("apiKey").value = "";
-    xhrJson("POST", "/report_now", null, function (d) {
+    xhrJson("POST", "/report_now?quick=1", null, function (d) {
       if (!d) { document.getElementById("msg").textContent = "Report failed - no response from the agent."; return; }
-      document.getElementById("msg").textContent = d.ok ? "Reported successfully." : ("Failed: " + d.error);
+      document.getElementById("msg").textContent = d.ok ? "Saved and reported. The full check finishes in the background." : ("Failed: " + d.error);
     }, function () {
       document.getElementById("msg").textContent = "Report failed - request timed out or the agent is not responding.";
     }, 120000);
@@ -477,8 +478,15 @@ def status():
     todays_test = (cfg.get("last_printer_test_result") or {}
                    if cfg.get("last_printer_test_date") == date.today().isoformat() else {})
     health = device_health.apply_verification(health, config_store.confirmed_map(cfg), todays_test)
+    # The heavy Windows queries (drivers, event logs, software inventory) are collected by the background check every few minutes.
+    # Opening or refreshing this page reuses that evidence and never waits for a fresh collection: on a slow PC a fresh collection
+    # takes minutes and made this page (and the setup) look stuck. With nothing collected yet it starts one in the background.
+    evidence = diagnostics.latest_evidence()
+    if evidence is None:
+        threading.Thread(target=diagnostics.collect, daemon=True, name="csp-agent-collect").start()
+        evidence = diagnostics.empty_evidence()
     try:
-        diagnosis_result = diagnostics.analyze(health, cfg, todays_test)
+        diagnosis_result = diagnostics.analyze(health, cfg, todays_test, evidence=evidence)
     except Exception:
         diagnosis_result = {}
     safe_cfg = {k: v for k, v in cfg.items() if k != "api_key"}
@@ -536,7 +544,26 @@ def status():
     })
 
 
-_snapshot = {"instances": None, "printers": None, "appeared": {}}
+_snapshot = {"instances": None, "printers": None, "appeared": {}, "gone": set(), "names": {}, "token": 0}
+_WATCH_SECONDS = 600
+_WATCH_PAUSE = 1.5
+
+
+def _watch_unplugs(token):
+    """After Step 1, keep looking for entries that DISAPEAR and come back. This makes the test work whichever order the person
+    did things in: Step 1 with the device unplugged and plug in afterwards (the entry is new), or Step 1 with the device
+    still connected and unplug/plug it afterwards (the entry went missing, then returned)."""
+    import time
+    end = time.time() + _WATCH_SECONDS
+    while time.time() < end and _snapshot["token"] == token:
+        try:
+            devs = device_health.list_all_devices()
+            if devs:
+                now = {d.get("instance") or d["name"] for d in devs}
+                _snapshot["gone"] |= {i for i in (_snapshot["instances"] or set()) if i not in now}
+        except Exception:
+            pass
+        time.sleep(_WATCH_PAUSE)
 
 
 def _scan_for_find():
@@ -552,7 +579,11 @@ def snapshot():
     if not devs:
         return jsonify({"ok": False})
     _snapshot["instances"] = {d.get("instance") or d["name"] for d in devs}
+    _snapshot["names"] = {(d.get("instance") or d["name"]): d for d in devs}
     _snapshot["printers"] = set(printers)
+    _snapshot["gone"] = set()
+    _snapshot["token"] += 1
+    threading.Thread(target=_watch_unplugs, args=(_snapshot["token"],), daemon=True, name="csp-agent-unplug-watch").start()
     return jsonify({"ok": True, "count": len(devs) + len(printers)})
 
 
@@ -567,7 +598,8 @@ def detect():
     appeared = []
     for d in devs:
         key = d.get("instance") or d["name"]
-        if key not in _snapshot["instances"] and not device_health.is_likely_virtual_usb_device(d["name"]):
+        returned = key in _snapshot["instances"] and key in _snapshot["gone"]      # was unplugged after Step 1, now back
+        if (key not in _snapshot["instances"] or returned) and not device_health.is_likely_virtual_usb_device(d["name"]):
             appeared.append({"kind": "device", "name": d["name"], "instance": d.get("instance", ""),
                              "label": device_health.device_label(d)})
     for name in printers:
@@ -649,10 +681,26 @@ def configure():
     return jsonify({"ok": True})
 
 
+def _full_report_in_background():
+    """After a quick first report: collect the heavy Windows evidence and send the complete report, without anyone waiting."""
+    try:
+        diagnostics.collect()
+        reporter.report_once()
+    except Exception:
+        logging.getLogger(__name__).exception("background full report failed")
+
+
 @app.route("/report_now", methods=["POST"])
 def report_now():
-    diagnostics.clear_cache()          # a manual check right after fixing something must not reuse old answers
-    return jsonify(reporter.report_once())
+    """quick=1 (Save connection, and the setup's first report): answer as soon as the basic device status is sent; the complete
+    report follows in the background. Without it (the Report now button after a fix): a full fresh check, as before."""
+    quick = request.args.get("quick") == "1"
+    if not quick:
+        diagnostics.clear_cache()      # a manual check right after fixing something must not reuse old answers
+    result = reporter.report_once(quick=quick)
+    if quick and result.get("ok"):
+        threading.Thread(target=_full_report_in_background, daemon=True, name="csp-agent-full-report").start()
+    return jsonify(result)
 
 
 def run(host: str = "127.0.0.1", port: int = 5057):

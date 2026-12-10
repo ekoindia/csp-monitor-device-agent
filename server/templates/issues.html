@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Issues' | tr }} - CSP Device Monitor{% endblock %}
+{% from "_fix_macros.html" import fix_box %}
+{% block title %}{{ 'Issues' | tr }} - Vaidya{% endblock %}
 {% block body %}
 <h1>{{ 'Issues' | tr }}</h1>
 <p class="note" style="margin-top:4px">{{ 'Every device problem the agents found, across all CSPs, with its evidence and probable cause. Issues close by themselves when the next check passes.' | tr }}</p>
@@ -58,8 +59,9 @@
           {% if r.evidence %}<div class="note"><strong>{{ 'Evidence / error code' | tr }}:</strong><ul>{% for e in r.evidence %}<li>{{ e | tr }}</li>{% endfor %}</ul></div>{% endif %}
           {% if r.actions %}<div class="note"><strong>{{ 'Recommended action' | tr }}:</strong><ol>{% for a in r.actions %}<li>{{ a | tr }}</li>{% endfor %}</ol></div>{% endif %}
           <div class="note">{{ 'Code' | tr }} {{ r.code }} &middot; {{ 'seen' | tr }} {{ r.occurrences }}&times;</div>
-        </details></td>
-        <td><span class="sev sev-{{ r.severity }}">{{ r.severity | tr }}</span></td>
+        </details>
+        {{ fix_box(r, reported.get(r.id), fix_types, request.full_path.rstrip('?')) }}</td>
+        <td><span class="sev sev-{{ r.severity }}">{{ r.severity | tr }}</span><div class="note">{{ act_labels[r.actionability] | tr }}</div></td>
         <td class="note">{{ (r.category or '-') | tr }}</td>
         <td class="note">{{ (r.impact or 'unknown') | tr }}</td>
         <td class="note">{{ r.first_seen | relative_time }}</td>

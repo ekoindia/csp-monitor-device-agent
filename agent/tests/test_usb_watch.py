@@ -112,6 +112,18 @@ class RapidDisconnectFinding(Base):
         self.assertIn("RAPID_DISCONNECTS", codes)
         self.assertNotIn("NOT_CONNECTED", codes)
 
+    def test_five_drops_spread_over_an_hour_are_normal(self):
+        times = [1000.0 + 900 * i for i in range(5)]                       # one every 15 minutes
+        u = {"printer": {"drops_1h": 5, "drops_10m": 1, "shortest_gap_s": 900.0, "drops_24h": 5, "drop_times": times}}
+        self.assertEqual(self.run_with(u)["findings"], [])
+
+    def test_five_drops_within_one_minute_are_a_fault(self):
+        times = [1000.0 + 10 * i for i in range(5)]
+        u = {"printer": {"drops_1h": 5, "drops_10m": 5, "shortest_gap_s": 10.0, "drops_24h": 5, "drop_times": times}}
+        with unittest.mock.patch.object(usb_watch, "selective_suspend", return_value=None):
+            codes = [f["code"] for f in self.run_with(u)["findings"]]
+        self.assertIn("RAPID_DISCONNECTS", codes)
+
     def test_a_few_drops_are_not_flagged(self):
         u = {"printer": {"drops_1h": 2, "drops_10m": 0, "shortest_gap_s": 900.0, "drops_24h": 2}}
         self.assertEqual(self.run_with(u)["findings"], [])
@@ -142,7 +154,8 @@ class CrashComparison(Base):
         e["software"] = software if logs_readable else None
         u = {"printer": {"drops_1h": len(drop_minutes), "drops_10m": 0, "shortest_gap_s": 5.0,
                          "drops_24h": len(drop_minutes), "drop_times": self.drops(drop_minutes)}}
-        with unittest.mock.patch.object(usb_watch, "selective_suspend", return_value=None):
+        # these tests are about comparing disconnects with Windows' error records, not about the burst threshold
+        with unittest.mock.patch.object(usb_watch, "selective_suspend", return_value=None),                 unittest.mock.patch.object(dg, "RAPID_WINDOW_SECONDS", 3600):
             d = dg.analyze(health(printer=status("printer", dict(self.ROW))), {}, None, history=self.hist,
                            evidence=e, now=NOW, usb=u)["printer"]
         return next(f for f in d["findings"] if f["code"] == "RAPID_DISCONNECTS")

@@ -8,6 +8,8 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
+import csp_links
+import detection_rules
 import diagnosis
 import hindi
 import learning
@@ -311,8 +313,11 @@ def csp_detail(csp_id):
             "SELECT * FROM incidents WHERE csp_id=? AND status='RESOLVED' ORDER BY resolved_at DESC LIMIT 10",
             (csp_id,)).fetchall()
         diags = diagnosis.load(conn, csp_id)
+        link = csp_links.info(conn, csp_id, derive_csp_state)
         issues = diagnosis.issues_for(conn, csp_id)
         verdicts = learning.my_verdicts(conn, session.get("admin_login") or "admin", [i["id"] for i in issues])
+        import fixes
+        reported = fixes.for_issues(conn, [i["id"] for i in issues])
         reqs = software.requirements(conn)
         sw_items = {dev: software.annotate(software.clean_inventory(((diags.get(dev) or {}).get("detail") or {}).get("software"), dev), reqs)
                     for dev in software.DEVICE_TITLES}
@@ -334,10 +339,16 @@ def csp_detail(csp_id):
     for dev in _DEVICES:
         d[dev + "_diag"] = diags.get(dev)
     issues_by_device = {dev: [i for i in issues if i["device"] == dev] for dev in _DEVICES}
-    return render_template("csp_detail.html", c=d, events=events, issues=issues_by_device, sw_items=sw_items,
+    growth_link = False
+    if is_admin():                                    # business data is for administrators; only link when the sheet has this CSP
+        with get_connection() as conn:
+            growth_link = bool(conn.execute(
+                "SELECT 1 FROM gi_csp_profile WHERE csp_code=? AND snapshot_id=(SELECT MAX(id) FROM gi_snapshots WHERE status='ok')",
+                (csp_id,)).fetchone())
+    return render_template("csp_detail.html", act_labels=detection_rules.LABELS, act_ask=detection_rules.ask_line, link=link, scanner_kind=csp_links.scanner_kind(c["biometric_status"]), reported=reported, fix_types=fixes.FIX_TYPES, c=d, events=events, issues=issues_by_device, sw_items=sw_items,
                            sw_labels=software.VERDICT_LABELS, sw_titles=software.DEVICE_TITLES,
                            verdicts=verdicts, verdict_labels=learning.VERDICTS,
-                          open_incidents=open_incidents, past_incidents=past_incidents)
+                          open_incidents=open_incidents, past_incidents=past_incidents, growth_link=growth_link)
 
 
 @ui_bp.route("/api-keys", methods=["GET", "POST"])

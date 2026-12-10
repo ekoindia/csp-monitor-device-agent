@@ -5,9 +5,11 @@ import io
 
 from flask import Response, flash, redirect, render_template, request, session, url_for
 
+import guidance
 import learning
 from db import get_connection
-from routes import login_required, read_access_required, ui_bp
+from growth_intel import views as growth_views
+from routes import is_admin, login_required, read_access_required, ui_bp
 
 
 def _filters():
@@ -26,8 +28,19 @@ def _filters():
 @ui_bp.route("/diagnosis-outcomes")
 @read_access_required
 def diagnosis_learning():
+    # The "Business growth" tab shows commission and transactions for every CSP, so it is for administrators only: a read-only
+    # RM / DC account asking for it simply gets the normal problems view.
+    if request.args.get("view") == "growth" and is_admin():
+        with get_connection() as conn:
+            ctx = growth_views.growth_context(conn, request.args)
+        return render_template("diagnosis_outcomes.html", view="growth", **ctx)
+    if request.args.get("view") == "detect" and is_admin():
+        with get_connection() as conn:
+            ideas = guidance.ideas_by_device(conn)
+        return render_template("diagnosis_outcomes.html", view="detect", ideas=ideas, labels=guidance.LABELS, efforts=guidance.EFFORTS)
     days, device, csp, lho = _filters()
     with get_connection() as conn:
+        how_to_resolve = guidance.resolve_map(conn) if is_admin() else {}
         rows = learning.summary(conn, days, device, csp, lho)
         repeat_rows, repeat_total = learning.recurring(conn, days, device, csp, lho)
         noisy = learning.noisiest_pcs(conn, days, device, csp, lho)
@@ -36,7 +49,7 @@ def diagnosis_learning():
         total = conn.execute("SELECT COUNT(*) n FROM diagnosis_outcomes").fetchone()["n"]
         agents = conn.execute("SELECT COUNT(DISTINCT csp_id) n FROM diagnosis_outcomes").fetchone()["n"]
         feedback = conn.execute("SELECT COUNT(*) n FROM diagnosis_feedback").fetchone()["n"]
-    return render_template("diagnosis_outcomes.html", rows=rows, days=days, total=total, agents=agents, feedback=feedback,
+    return render_template("diagnosis_outcomes.html", view="problems", how_to_resolve=how_to_resolve, fix_types=guidance.FIX_TYPES, rows=rows, days=days, total=total, agents=agents, feedback=feedback,
                            min_episodes=learning.MIN_EPISODES, device=device, csp=csp, lho=lho, lhos=lhos, devices=learning.DEVICES,
                            repeat_rows=repeat_rows, repeat_total=repeat_total, min_repeats=learning.MIN_REPEATS, noisy=noisy,
                            hours=hours, hours_max=max(hours) if any(hours) else 0, kinds=learning.KINDS,
@@ -114,3 +127,19 @@ def diagnosis_feedback():
             conn.rollback()
             flash(str(err))
     return redirect(url_for("ui.csp_detail", csp_id=csp_id) if csp_id else url_for("ui.fleet"))
+
+
+@ui_bp.route("/diagnosis-outcomes/ideas/<int:idea_id>/review", methods=["POST"])
+@login_required
+def review_detection_idea(idea_id):
+    """A person's decision on an AI-suggested detection idea. It only records the decision: no agent changes."""
+    admin = session.get("admin_login") or "admin"
+    with get_connection() as conn:
+        try:
+            guidance.review_idea(conn, idea_id, request.form.get("status", ""), admin, request.form.get("note", ""))
+            conn.commit()
+            flash("Your decision was recorded.")
+        except ValueError as err:
+            conn.rollback()
+            flash(str(err))
+    return redirect(url_for("ui.diagnosis_learning", view="detect"))

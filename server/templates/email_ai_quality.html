@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}AI quality - CSP Device Monitor{% endblock %}
+{% block title %}AI quality - Vaidya{% endblock %}
 {% macro chip(ok) -%}
   {%- if ok is none %}<span class="badge badge-gray"><span class="dot"></span>Not enough data</span>{% elif ok %}<span class="badge badge-green"><span class="dot"></span>On target</span>{% else %}<span class="badge badge-amber"><span class="dot"></span>Below target</span>{% endif -%}
 {%- endmacro %}

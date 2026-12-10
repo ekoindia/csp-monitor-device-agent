@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from flask import flash, redirect, render_template, request, session, url_for
 
 import detection_config
+import detection_rules
+import fixes
 import outage
 import printer_checks
 from db import get_connection
@@ -110,6 +112,8 @@ def issues_page():
         except Exception:                      # noqa: BLE001
             pass
         rows = _query(conn, f)
+        for r in rows:
+            r["actionability"] = detection_rules.actionability(r)
         open_alerts = outage.alerts(conn, "OPEN")
         past_alerts = [a for a in outage.alerts(conn, limit=10) if a["status"] != "OPEN"]
         week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
@@ -123,11 +127,12 @@ def issues_page():
         reg_count = printer_checks.registry_count(conn)
         reg_rows = printer_checks.registry_rows(conn, 200) if request.args.get("show_registry") else []
         open_rows = rows if f["status"] == "OPEN" else _query(conn, dict(f, status="OPEN"))
+        reported = fixes.for_issues(conn, [x["id"] for x in rows[:PAGE]])
     summary = _summary(open_rows, open_alerts, resolved_recent)
     return render_template("issues.html", rows=rows[:PAGE], total=len(rows), f=f, devices=DEVICES, severities=SEVERITIES,
                            lhos=lhos, cats=cats, summary=summary, open_alerts=open_alerts, past_alerts=past_alerts,
-                           settings=settings, setting_defs=detection_config.SETTINGS,
-                           text_setting_defs=detection_config.TEXT_SETTINGS, reg_count=reg_count, reg_rows=reg_rows)
+                           reported=reported, fix_types=fixes.FIX_TYPES, settings=settings, setting_defs=detection_config.SETTINGS,
+                           text_setting_defs=detection_config.TEXT_SETTINGS, act_labels=detection_rules.LABELS, reg_count=reg_count, reg_rows=reg_rows)
 
 
 @ui_bp.route("/issues/settings", methods=["POST"])

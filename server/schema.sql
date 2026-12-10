@@ -558,3 +558,162 @@ CREATE TABLE IF NOT EXISTS terminal_registry (
     updated_at      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_terminal_serial ON terminal_registry(printer_serial);
+
+-- ===================================================================================================
+-- Growth intelligence (step 1): dated snapshots of the business metrics read from the Calling Sheet.
+-- Read-only copies for analysis. NO names, phone numbers or emails are stored here (data minimisation); display names come
+-- from the existing csps table. Never written back to the sheet.
+-- ===================================================================================================
+CREATE TABLE IF NOT EXISTS gi_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at      TEXT NOT NULL,
+    source          TEXT NOT NULL,                 -- google_sheets | upload | reference_file
+    source_ref      TEXT,
+    created_by      TEXT,
+    status          TEXT NOT NULL,                 -- ok | unchanged | failed
+    content_sha256  TEXT,
+    data_as_of      TEXT,                          -- newest 'last login' date found in the data
+    partial_months  TEXT,                          -- JSON list of months that are not complete yet
+    rows_total      INTEGER,
+    rows_ok         INTEGER,
+    rows_skipped    INTEGER,
+    layout_json     TEXT,                          -- which header text was read for each metric and month
+    warnings_json   TEXT,
+    error           TEXT
+);
+CREATE TABLE IF NOT EXISTS gi_csp_profile (
+    snapshot_id     INTEGER NOT NULL,
+    csp_code        TEXT NOT NULL,
+    category        TEXT,
+    rm              TEXT,
+    lho             TEXT,
+    state           TEXT,
+    district        TEXT,
+    terminal_status TEXT,
+    matm_status     TEXT,
+    printer_status  TEXT,
+    gps_status      TEXT,
+    total_accounts  INTEGER,
+    last_login      TEXT,
+    PRIMARY KEY (snapshot_id, csp_code)
+);
+CREATE TABLE IF NOT EXISTS gi_csp_monthly (
+    snapshot_id     INTEGER NOT NULL,
+    csp_code        TEXT NOT NULL,
+    month           TEXT NOT NULL,                 -- YYYY-MM
+    metric          TEXT NOT NULL,                 -- total_txn | matm_txn | passbook_prints | login_days | commission
+    value           REAL NOT NULL,
+    PRIMARY KEY (snapshot_id, csp_code, month, metric)
+);
+CREATE INDEX IF NOT EXISTS idx_gi_monthly_csp ON gi_csp_monthly(csp_code, metric, month);
+
+-- Growth intelligence: AI-written plain-language explanations of the rule-based suggestions. Written on an administrator's own PC,
+-- checked automatically, imported by an administrator. Tied to the content hash of the snapshot they describe, so they stop being shown
+-- the moment newer data is imported. They only reword; the action, priority and numbers always come from the rules.
+CREATE TABLE IF NOT EXISTS gi_ai_notes (
+    csp_code        TEXT NOT NULL,
+    source_sha256   TEXT NOT NULL,
+    text            TEXT NOT NULL,
+    action_text     TEXT,                          -- the AI-written suggested action (NULL for older explanations)
+    generated_by    TEXT,
+    generated_at    TEXT,
+    imported_at     TEXT NOT NULL,
+    imported_by     TEXT,
+    PRIMARY KEY (csp_code, source_sha256)
+);
+
+-- AI-written guidance for the four monitored devices, written on an administrator's own PC and checked automatically.
+--   kind 'resolve': how to resolve one diagnosed problem (a hardware fault is marked "contact the company's vendor").
+--   kind 'detect' : an idea for an extra read-only check the agent could do. A person accepts or rejects it; that only records a decision.
+CREATE TABLE IF NOT EXISTS ai_guidance (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    key           TEXT NOT NULL UNIQUE,
+    kind          TEXT NOT NULL,
+    device        TEXT NOT NULL,
+    code          TEXT,
+    payload_json  TEXT NOT NULL,
+    facts_sha256  TEXT,
+    generated_by  TEXT,
+    generated_at  TEXT,
+    imported_at   TEXT NOT NULL,
+    imported_by   TEXT,
+    status        TEXT NOT NULL DEFAULT 'new',
+    reviewed_by   TEXT,
+    reviewed_at   TEXT,
+    review_note   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ai_guidance_kind ON ai_guidance(kind, device, status);
+
+
+-- ===================================================================================================
+-- "I fixed this": a person who looked at a problem on the dashboard says they fixed it. Records only; the agent's own next check
+-- decides whether the problem really cleared (see fixes.verification). Nothing here changes any device or issue.
+-- ===================================================================================================
+CREATE TABLE IF NOT EXISTS issue_fixes (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id         INTEGER NOT NULL,
+    csp_id           TEXT NOT NULL,
+    device           TEXT NOT NULL,
+    code             TEXT NOT NULL,
+    fixed_by         TEXT NOT NULL,
+    fixed_by_name    TEXT,
+    fix_type         TEXT NOT NULL,
+    note             TEXT,
+    reported_at      TEXT NOT NULL,
+    issue_first_seen TEXT NOT NULL,
+    UNIQUE (issue_id, fixed_by)
+);
+CREATE INDEX IF NOT EXISTS idx_fixes_csp ON issue_fixes(csp_id, device);
+
+
+-- ===================================================================================================
+-- Call leads: an operator with no Micro-ATM / passbook printer who was encouraged to buy one during the agent-install call.
+-- Records only; nothing here sends a message or changes any CSP, device or rule.
+-- ===================================================================================================
+CREATE TABLE IF NOT EXISTS call_leads (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    csp_id      TEXT NOT NULL,
+    device      TEXT NOT NULL,                 -- microatm | printer
+    status      TEXT NOT NULL,                 -- interested | thinking | ordered | not_interested
+    source      TEXT NOT NULL DEFAULT 'install_call',
+    note        TEXT,
+    created_by  TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    UNIQUE (csp_id, device)
+);
+CREATE TABLE IF NOT EXISTS call_lead_events (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id  INTEGER NOT NULL,
+    at       TEXT NOT NULL,
+    by       TEXT NOT NULL,
+    status   TEXT NOT NULL,
+    note     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_lead_events ON call_lead_events(lead_id);
+
+-- ===================================================================================================
+-- A sub code (for example a second PC that has the L0 scanner) linked to its main CSP. Display only.
+-- ===================================================================================================
+CREATE TABLE IF NOT EXISTS csp_links (
+    child_csp_id   TEXT PRIMARY KEY,
+    parent_csp_id  TEXT NOT NULL,
+    created_by     TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_csp_links_parent ON csp_links(parent_csp_id);
+
+-- ===================================================================================================
+-- Detection confirmation (server only). How many checks in a row showed / missed each finding, so an issue opens only
+-- after it was seen repeatedly and closes only after it was absent repeatedly. Additive only.
+-- ===================================================================================================
+CREATE TABLE IF NOT EXISTS issue_watch (
+    csp_id      TEXT NOT NULL,
+    device      TEXT NOT NULL,
+    code        TEXT NOT NULL,
+    seen        INTEGER NOT NULL DEFAULT 0,
+    absent      INTEGER NOT NULL DEFAULT 0,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    PRIMARY KEY (csp_id, device, code)
+);

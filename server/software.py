@@ -50,16 +50,18 @@ SEED = {
     # enters the real version and ticks Active. Their installed versions are still collected and shown meanwhile.
     "periservice": ("1.1.66", "Approved: PeriService 1.1.66 (TCS), from the supplied Epson 22CS passbook printer package (MSI ProductVersion 1.1.66)."),
     "epson_driver": ("1.12", "Approved: PLQ-22CS/CSM Scanner Driver 1.12 (both the PLQ-50CSK and the 22CS packages; Windows lists it as Ver.1.12d, the letter is ignored)."),
-    "epson_software": ("0", "Enter the approved version of the Epson component the barcode printing needs and tick Active."),
+    "epson_software": ("2.0.24.5", "Approved: EPSON Peripheral Universal Robust Access System (the Epson Puras service, EPuras.exe) 2.0.24.5, "
+                                   "from the supplied PLQ-50CSK package (EP.PLQ22-scn.exe, file version 2, 0, 24, 5)."),
 }
-INACTIVE_UNTIL_SET = {"epson_software"}
+INACTIVE_UNTIL_SET = set()
 # Rows an earlier release seeded as "0, inactive" and nobody has touched since are moved to the approved value ONCE.
 # An administrator's own edit (updated_by is a person, or a version other than 0) is never overwritten.
-UPGRADE_UNTOUCHED = {"periservice", "epson_driver"}
+UPGRADE_UNTOUCHED = {"periservice", "epson_driver", "epson_software"}
 VERDICT_LABELS = {"ok": ("Up to date", "green"), "outdated": ("Out of date", "amber"), "missing": ("Not installed", "red"),
                   "unknown": ("Version unknown", "gray"), "not_needed": ("Not needed", "gray")}
 _VERSION = re.compile(r"\d+(?:\.\d+){0,5}")
 _LEADING_DATE = re.compile(r"^\s*\d{1,2}/\d{1,2}/\d{4}\s+")       # driver packages write "02/11/2023 3.8.2023.02"
+_COMMA_VERSION = re.compile(r"(?<=\d)\s*,\s*(?=\d)")                # Windows file versions can read "2, 0, 24, 5"
 
 
 def _now():
@@ -68,7 +70,7 @@ def _now():
 
 def parse_version(text):
     """'5.2.4' / 'v5.2.4' / 'LLT 5.2.4' / '3.12.0.0' / '02/11/2023 3.8.2023.02' -> a tuple of numbers. None if there is none."""
-    m = _VERSION.search(_LEADING_DATE.sub("", str(text or "")))
+    m = _VERSION.search(_COMMA_VERSION.sub(".", _LEADING_DATE.sub("", str(text or ""))))
     return tuple(int(x) for x in m.group(0).split(".")) if m else None
 
 

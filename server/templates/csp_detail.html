@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{{ c.name or c.csp_id }} - CSP Device Monitor{% endblock %}
+{% from "_fix_macros.html" import fix_status, fix_popover %}
+{% block title %}{{ c.name or c.csp_id }} - Vaidya{% endblock %}
 {% block crumb %}<a href="{{ url_for('ui.fleet') }}" style="color:inherit;text-decoration:none;font-weight:500">{{ 'Fleet' | tr }}</a> <span class="sep">/</span> {{ c.name or c.csp_id }}{% endblock %}
 {% block body %}
 {% macro diag_panel(c, dev, title, dev_issues) %}
@@ -15,6 +16,7 @@
     {% if c.devices_unknown %}<span class="badge badge-gray"><span class="dot"></span>{{ 'Disconnected - CSP offline' | tr }}</span>
     <span class="note">{{ 'last diagnosis before going offline:' | tr }} {{ dg.label | tr }}</span>
     {% else %}<span class="badge badge-{{ dg.colour }}"><span class="dot"></span>{{ dg.label | tr }}</span>{% if dg.severity != 'none' and dg.health_state not in ('NOT_SET_UP', 'UNVERIFIED') %}<span class="sev sev-{{ dg.severity }}">{{ dg.severity | tr }}</span>{% endif %}{% endif %}
+    {{ fix_popover(open_issues, fix_types, request.path) }}
   </div>
   <p class="diag-summary">{{ dg.summary | tr }}</p>
   {% if d.verification and d.verification.status == 'recovery_verified' and not open_issues %}
@@ -24,6 +26,7 @@
   {% for f in open_issues %}
   <div class="issue">
     <h3>{{ f.title | tr }}<span class="conf conf-{{ f.confidence }}">{{ f.confidence | tr }}</span></h3>
+    <p class="note"><strong>{{ act_labels[f.actionability] | tr }}.</strong> {{ act_ask(f.device, f.actionability) | tr }}</p>
     <dl>
       <dt>{{ 'Symptom' | tr }}</dt><dd>{{ f.symptom | tr }}</dd>
       <dt>{{ 'Likely root cause' | tr }}</dt><dd>{{ f.root_cause | tr }}
@@ -47,6 +50,7 @@
           <button class="btn btn-outline btn-sm" name="verdict" value="wrong">{{ 'Wrong' | tr }}</button>
           <button class="btn btn-outline btn-sm" name="verdict" value="unclear">{{ 'Not sure' | tr }}</button>
         </form></dd>{% endif %}
+      {% if reported.get(f.id) %}<dt>{{ 'Fixes reported' | tr }}</dt><dd>{{ fix_status(reported.get(f.id)) }}</dd>{% endif %}
       <dt>{{ 'Timeline' | tr }}</dt><dd>{% if ui_lang() == 'hi' %}{{ f.first_seen | ist }} से ({{ f.first_seen | relative_time | tr }}) &middot; यह समस्या {{ f.occurrences }} बार हुई{% if f.occurrences > 1 %} (यह पहले भी हो चुकी है){% endif %}{% else %}Since {{ f.first_seen | ist }} ({{ f.first_seen | relative_time }}) &middot; occurrence {{ f.occurrences }} of this issue{% if f.occurrences > 1 %} (it has happened before){% endif %}{% endif %}</dd>
     </dl>
   </div>
@@ -67,6 +71,7 @@
 {% endmacro %}
 <p class="note"><a href="{{ url_for('ui.fleet') }}" style="color:var(--accent)">&larr; Fleet</a></p>
 <h1>{{ c.name or c.csp_id }}</h1>
+{% if growth_link %}<p class="note"><a href="{{ url_for('ui.growth_csp', code=c.csp_id) }}">Business growth for this CSP (transactions, commission, suggestions)</a></p>{% endif %}
 <p class="note">Code {{ c.csp_id }} &middot;
   {% if c.online %}<span class="badge badge-green"><span class="dot"></span>online</span>{% else %}<span class="badge badge-gray"><span class="dot"></span>offline</span>{% endif %}
   &middot; last seen {{ c.last_seen | relative_time }} ({{ c.last_seen | ist }})</p>
@@ -76,6 +81,39 @@
   {% if c.hostname %}&middot; {{ c.hostname }}{% endif %}
   {% if c.os_info %}&middot; {{ c.os_info }}{% endif %}
 </p>
+{% endif %}
+
+{% if scanner_kind %}<p class="note">{{ 'Scanner type' | tr }}: <strong>{{ ('L1 scanner (fingerprint)' if scanner_kind == 'L1' else 'L0 scanner') | tr }}</strong> <span class="note">({{ "read from the scanner's RD service name" | tr }})</span></p>{% endif %}
+{% if link.parent or link.children or is_admin() %}
+<div class="panel">
+  <h2 style="font-size:1.05rem">{{ 'Linked PCs' | tr }}</h2>
+  {% if link.parent %}
+  <p>{{ 'This is a sub code (another PC) of the main CSP' | tr }}: <a href="{{ url_for('ui.csp_detail', csp_id=link.parent.csp_id) }}"><strong>{{ link.parent.csp_id }}</strong></a>{% if link.parent.name %} <span class="note">{{ link.parent.name }}</span>{% endif %}
+    {% if link.parent.known %}<span class="badge badge-{{ 'green' if link.parent.online else 'gray' }}"><span class="dot"></span>{{ ('online' if link.parent.online else 'offline') | tr }}</span>{% endif %}
+    {% if link.parent.kind %}<span class="note">{{ ('L1 scanner (fingerprint)' if link.parent.kind == 'L1' else 'L0 scanner') | tr }}</span>{% endif %}</p>
+  {% endif %}
+  {% if link.children %}
+  <p class="note">{{ 'Sub codes (other PCs of this CSP)' | tr }}:</p>
+  <table><thead><tr><th>{{ 'Code' | tr }}</th><th>{{ 'Name' | tr }}</th><th>{{ 'Status' | tr }}</th><th>{{ 'Scanner type' | tr }}</th><th>{{ 'Scanner' | tr }}</th></tr></thead><tbody>
+  {% for k in link.children %}
+    <tr><td><a href="{{ url_for('ui.csp_detail', csp_id=k.csp_id) }}"><strong>{{ k.csp_id }}</strong></a></td><td>{{ k.name or '-' }}</td>
+      <td>{% if k.known %}<span class="badge badge-{{ 'green' if k.online else 'gray' }}"><span class="dot"></span>{{ ('online' if k.online else 'offline') | tr }}</span>{% else %}<span class="note">{{ 'not reported yet' | tr }}</span>{% endif %}</td>
+      <td>{% if k.kind %}{{ ('L1 scanner (fingerprint)' if k.kind == 'L1' else 'L0 scanner') | tr }}{% else %}<span class="note">-</span>{% endif %}</td>
+      <td>{% if k.scanner_ok is none %}<span class="note">{{ 'not set up' | tr }}</span>{% elif k.scanner_ok %}<span class="badge badge-green"><span class="dot"></span>{{ 'ok' | tr }}</span>{% else %}<span class="badge badge-red"><span class="dot"></span>{{ 'problem' | tr }}</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if not link.parent and not link.children %}<p class="note">{{ 'This code is not linked to any other. If this PC is the second PC of a main CSP (for example the one with the L0 scanner), link it here.' | tr }}</p>{% endif %}
+  {% if is_admin() %}
+  <form method="post" action="{{ url_for('ui.csp_link_set', csp_id=c.csp_id) }}" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="lk-parent" class="note">{{ 'Main CSP code' | tr }}</label>
+    <input id="lk-parent" name="parent" value="{{ link.parent.csp_id if link.parent else '' }}" maxlength="40" required style="width:160px">
+    <button class="btn btn-outline btn-sm" type="submit">{{ 'Link as a sub code' | tr }}</button>
+  </form>
+  {% if link.parent %}<form method="post" action="{{ url_for('ui.csp_link_remove', csp_id=c.csp_id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline btn-sm" type="submit">{{ 'Remove link' | tr }}</button></form>{% endif %}
+  {% endif %}
+</div>
 {% endif %}
 
 {% for dev, title in [('printer', 'Passbook printer'), ('microatm', 'Micro-ATM'), ('biometric', 'Biometric device (fingerprint scanner)'), ('gps', 'GPS dongle')] %}

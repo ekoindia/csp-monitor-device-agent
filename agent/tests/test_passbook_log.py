@@ -124,6 +124,11 @@ class Findings(Base):
         f = d["findings"][0]
         self.assertEqual((f["code"], f["confidence"]), ("PASSBOOK_LOG_BARCODE", "possible"))
 
+    def test_a_single_barcode_error_is_reported_at_once(self):
+        d = self.run_printer([ev_("barcode", 10)])
+        self.assertEqual(self.codes(d), ["PASSBOOK_LOG_BARCODE"])
+        self.assertIn("1 times", " ".join(d["findings"][0]["evidence"]))
+
     def test_a_healthy_log_adds_a_note_and_no_finding(self):
         d = self.run_printer([ev_("ok", 5), ev_("ok", 4)])
         self.assertEqual(d["findings"], [])

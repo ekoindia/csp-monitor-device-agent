@@ -119,7 +119,8 @@ class ValidationTests(DiagBase):
         bad = finding(state="LOL", severity="apocalyptic", confidence="certain")
         self.report(diag("NOT_A_STATE", "weird", [bad]))
         row = self.q("SELECT * FROM device_diagnosis")[0]
-        self.assertEqual((row["health_state"], row["severity"]), ("DIAGNOSIS_REQUIRED", "none"))
+        # the device's headline now follows its confirmed finding (a lead, so low), not the agent's own invalid severity
+        self.assertEqual((row["health_state"], row["severity"]), ("DIAGNOSIS_REQUIRED", "low"))
         issue = self.q("SELECT * FROM device_issues")[0]
         self.assertEqual((issue["state"], issue["severity"], issue["confidence"]), ("DIAGNOSIS_REQUIRED", "low", "possible"))
 

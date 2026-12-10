@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}CSP Device Monitor{% endblock %}</title>
+<title>{% block title %}Vaidya{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
 {% set ep = request.endpoint or '' %}
@@ -11,10 +11,13 @@
   ('ui.fleet', 'Fleet', 'fleet', ep == 'ui.fleet' or ep == 'ui.csp_detail'),
   ('ui.agent_updates', 'Agent Updates', 'updates', ep == 'ui.agent_updates'),
   ('ui.issues_page', 'Issues', 'alert', ep.startswith('ui.issues')),
+  ('ui.fixes_page', 'Fixes', 'enroll', ep.startswith('ui.fixes')),
   ('ui.software_page', 'Software', 'software', ep == 'ui.software_page'),
-  ('ui.diagnosis_learning', 'Diagnosis Outcomes', 'audit', ep == 'ui.diagnosis_learning'),
+  ('ui.diagnosis_learning', 'Diagnosis Outcomes', 'audit', ep == 'ui.diagnosis_learning' or ep == 'ui.growth_csp'),
   ('ui.email_campaigns', 'Email Campaigns', 'mail', ep.startswith('ui.email_')),
   ('growth.index', 'Device Sales', 'cart', false),
+  ('growth.whatsapp_home', 'WhatsApp campaigns', 'mail', ep.startswith('growth.whatsapp')),
+  ('ui.leads_page', 'Call leads', 'cart', ep.startswith('ui.leads')),
   ('ui.enrollments', 'Enrollments', 'enroll', ep == 'ui.enrollments'),
   ('ui.users_page', 'Users', 'enroll', ep == 'ui.users_page'),
   ('ui.api_keys', 'API Keys', 'key', ep == 'ui.api_keys'),
@@ -42,7 +45,7 @@
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="Main navigation">
     <div class="sidebar-brand">
-      <a href="{{ url_for('ui.fleet') }}" class="logo-box" aria-label="Eko - CSP Device Monitor home">
+      <a href="{{ url_for('ui.fleet') }}" class="logo-box" aria-label="Eko - Vaidya home">
         {% set logo = brand_logo() if brand_logo is defined else None %}
         {% if logo %}<img src="{{ logo }}" alt="Eko">
         {% else %}
@@ -52,11 +55,11 @@
         </span>
         {% endif %}
       </a>
-      <div class="brand-text"><strong>CSP Device Monitor</strong><span>{{ 'Operations console' | tr }}</span></div>
+      <div class="brand-text"><strong>Vaidya</strong><span>{{ 'Operations console' | tr }}</span></div>
     </div>
     <nav class="side-nav">
       <div class="nav-label">{{ 'Monitor' | tr }}</div>
-      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) and (is_admin() or endpoint in ('ui.fleet', 'ui.issues_page', 'ui.software_page', 'ui.diagnosis_learning')) %}
+      {% for endpoint, label, ico, active in nav if (has_endpoint(endpoint) if has_endpoint is defined else true) and (is_admin() or endpoint in ('ui.fleet', 'ui.issues_page', 'ui.fixes_page', 'ui.software_page', 'ui.diagnosis_learning', 'ui.leads_page')) %}
         {% if endpoint == 'ui.email_campaigns' or (endpoint == 'ui.enrollments' and has_endpoint is defined and not has_endpoint('ui.email_campaigns')) %}<div class="nav-label">{{ 'Manage' | tr }}</div>{% endif %}
         <a href="{{ url_for(endpoint) }}" class="{{ 'active' if active }}" data-tip="{{ label | tr }}" {% if active %}aria-current="page"{% endif %}>
           {{ icon(ico) }}<span class="label">{{ label | tr }}</span>{% if endpoint == 'ui.enrollments' and pending_enrollments %}<span class="count sev-high" title="{{ pending_enrollments }} waiting for approval">{{ pending_enrollments }}</span>{% endif %}
@@ -73,7 +76,7 @@
       <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">{{ icon('menu') }}</button>
       <div class="crumbs">
         <span>{{ 'Console' | tr }}</span><span class="sep">/</span>
-        <strong>{% block crumb %}{{ (current[1] if current else 'CSP Device Monitor') | tr }}{% endblock %}</strong>
+        <strong>{% block crumb %}{{ (current[1] if current else 'Vaidya') | tr }}{% endblock %}</strong>
       </div>
       <div class="topbar-right">
         {% if ui_lang is defined %}
@@ -92,7 +95,7 @@
     </header>
     <main id="main">
       {% with messages = get_flashed_messages() %}
-        {% for m in messages %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
+        {% for m in messages %}<div class="flash" role="status">{{ m | tr }}</div>{% endfor %}
       {% endwith %}
       {% if open_fleet_alerts is defined and request.endpoint != 'ui.issues_page' %}{% for a in open_fleet_alerts() %}
         <div class="flash" role="alert" style="background:#FEF2F2;border-color:#FECACA;color:#7F1D1D"><strong>{{ a.title | tr }}</strong> &middot; <a href="{{ url_for('ui.issues_page') }}">{{ 'Details' | tr }}</a></div>
@@ -103,6 +106,7 @@
 </div>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 <script src="{{ url_for('static', filename='campaigns.js') }}"></script>
+<script src="{{ url_for('static', filename='alerts.js') }}" data-feed="{{ url_for('ui.alerts_open') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -14,6 +14,15 @@ SETTINGS = {
                            "Share of the online, READY-capable Morpho scanners that went NOT READY in the window."),
     "outage_online_minutes": (15, 5, 120, "Agent counts as online for (minutes)",
                               "A CSP whose agent has not reported for longer is treated as a connectivity problem, not counted."),
+    "confirm_readings": (3, 1, 12, "Checks in a row before a problem is shown",
+                         "A finding must appear on this many consecutive agent checks (one every 5 minutes) before it becomes an issue. "
+                         "Findings based on repeated evidence already (crashes, rapid disconnects, outage) are shown at once."),
+    "clear_readings": (2, 1, 12, "Clean checks in a row before a problem closes",
+                       "An open issue closes only after it has been absent on this many consecutive checks. A check where Windows "
+                       "could not be read does not count."),
+    "escalate_minutes": (120, 10, 1440, "Minutes before a technical warning becomes an action",
+                         "A stopped service, an offline printer or a not-connected device stays at medium (monitor) until it has "
+                         "lasted this long."),
 }
 TEXT_SETTINGS = {
     # The emulation the passbook printer's Windows driver must use. Empty = do not check.

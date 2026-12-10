@@ -96,12 +96,26 @@ if "'growth.index'" not in b:
     else:
         print("  WARNING: sidebar layout not recognised - no sidebar link added (the page still works at /growth/)")
 
+b = rd("templates/base.html")
+if "'growth.whatsapp_home'" not in b:
+    ds = "  ('growth.index', 'Device Sales', 'cart', false),\n"
+    if ds in b:
+        wr("templates/base.html", b.replace(ds, ds + "  ('growth.whatsapp_home', 'WhatsApp campaigns', 'mail', ep.startswith('growth.whatsapp')),\n", 1))
+        print("  base.html: 'WhatsApp campaigns' added to the sidebar")
+    else:
+        print("  WARNING: no 'Device Sales' sidebar line - WhatsApp campaigns still works at /growth/whatsapp")
+
 if os.path.exists(os.path.join(stage, "hindi.py")):
     h = rd("hindi.py")
     anchor = '"Email Campaigns": "ईमेल कैंपेन",'
     if '"Device Sales"' not in h and anchor in h:
-        wr("hindi.py", h.replace(anchor, anchor + ' "Device Sales": "डिवाइस बिक्री",', 1))
+        h = h.replace(anchor, anchor + ' "Device Sales": "डिवाइस बिक्री",', 1)
         print("  hindi.py: Hindi label added")
+    ds = '"Device Sales": "डिवाइस बिक्री",'
+    if '"WhatsApp campaigns"' not in h and ds in h:
+        h = h.replace(ds, ds + ' "WhatsApp campaigns": "व्हाट्सऐप कैंपेन",', 1)
+        print("  hindi.py: WhatsApp label added")
+    wr("hindi.py", h)
 
 r = rd("requirements.txt")
 for pkg in ("pandas==3.0.2", "openpyxl==3.1.5"):
@@ -131,7 +145,7 @@ for rule in A.app.url_map.iter_rules():
     if rule.endpoint.startswith("ui.") and "GET" in rule.methods and not rule.arguments and rule.endpoint != "ui.logout":
         paths.append(rule.rule)
 for p in sorted(set(paths)) + ["/growth/", "/growth/api/overview", "/growth/api/orders", "/growth/api/messages",
-                               "/growth/api/metrics", "/growth/api/email/status"]:
+                               "/growth/api/metrics", "/growth/api/email/status", "/growth/whatsapp"]:
     r = c.get(p); print("  [admin]  %-32s %s" % (p, r.status_code))
     if r.status_code >= 400: bad.append("%s gave %s" % (p, r.status_code))
 ov = c.get("/growth/api/overview").get_json() or {}
@@ -180,6 +194,7 @@ add_env GROWTH_DATA_DIR "$GROWTH_DIR"
 add_env GROWTH_PUBLIC_BASE_URL "$PUBLIC_URL"
 add_env ORDER_PAGE_LIVE true
 add_env CSP_MONITOR_GROWTH_WORKER 1
+add_env GROWTH_WHATSAPP_MODE dry          # WhatsApp campaigns: build and preview only; switch to live by hand when ready
 if [ -f "$NEW/extra.env" ]; then
   while IFS='=' read -r k v; do [ -n "$k" ] && [ -n "$v" ] && add_env "$k" "$v"; done < <(grep -E '^[A-Z_]+=.' "$NEW/extra.env")
 fi

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Fixes - Vaidya{% endblock %}
+{% block body %}
+<h1>{{ 'Fixes reported' | tr }}</h1>
+<p class="note">When someone sees a problem on this dashboard and fixes it, they press <strong>I fixed this</strong> on the problem. It is recorded here with who did it, what they did, and how long it took from the problem first appearing. The agent then re-checks: <strong>Confirmed by system</strong> means the problem really cleared after the report.</p>
+
+<div class="kpi-grid cols-auto">
+  <div class="kpi-card tone-brand"><div class="kpi-value">{{ s.total }}</div><div class="kpi-label">Fixes reported</div></div>
+  <div class="kpi-card tone-ok"><div class="kpi-value">{{ s.confirmed }}</div><div class="kpi-label">Confirmed by system</div></div>
+  <div class="kpi-card {{ 'tone-bad' if s.still_showing else 'tone-zero' }}"><div class="kpi-value">{{ s.still_showing }}</div><div class="kpi-label">Reported fixed, still showing</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ s.waiting }}</div><div class="kpi-label">Waiting for the agent to re-check</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ (s.avg_minutes ~ ' min') if s.avg_minutes is not none else '-' }}</div><div class="kpi-label">Average time from problem to fix</div></div>
+</div>
+
+{% if s.by_person %}
+<div class="panel"><h2 style="font-size:1.05rem">By person</h2>
+  <table><thead><tr><th>Person</th><th>Reported</th><th>Confirmed by system</th></tr></thead><tbody>
+  {% for p in s.by_person %}<tr><td>{{ p.name }}</td><td>{{ p.reported }}</td><td>{{ p.confirmed }}</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endif %}
+
+<div class="table-card">
+  <form method="get" class="toolbar" role="search">
+    <select name="person" class="auto-submit" aria-label="Person"><option value="">Everyone</option>{% for login, name in people %}<option value="{{ login }}" {{ 'selected' if person == login }}>{{ name }}</option>{% endfor %}</select>
+    <select name="state" class="auto-submit" aria-label="System check"><option value="">Any system check</option>
+      {% for k, l in [('confirmed', 'Confirmed by system'), ('still_showing', 'Still showing'), ('waiting', 'Waiting for re-check'), ('cleared_before', 'Cleared before reported')] %}<option value="{{ k }}" {{ 'selected' if state == k }}>{{ l }}</option>{% endfor %}</select>
+    <button type="submit" class="btn">Apply</button>
+    <a href="{{ url_for('ui.fixes_page') }}">Clear</a>
+    <a href="{{ url_for('ui.fixes_csv', person=person, state=state) }}">Download (CSV)</a>
+  </form>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th>Reported</th><th>CSP</th><th>Problem</th><th>Fixed by</th><th>What was done</th><th>Time to fix</th><th>System check</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="note">{{ r.reported_at | ist }}</td>
+        <td><a href="{{ url_for('ui.csp_detail', csp_id=r.csp_id) }}"><strong>{{ r.csp_id }}</strong></a>{% if r.csp_name %}<div class="note">{{ r.csp_name }}</div>{% endif %}</td>
+        <td>{{ r.issue_title or r.code }}<div class="note">{{ r.device }}</div></td>
+        <td>{{ r.fixed_by_name or r.fixed_by }}</td>
+        <td>{{ r.fix_label | tr }}{% if r.note %}<div class="note">{{ r.note }}</div>{% endif %}</td>
+        <td class="note">{% if r.minutes_to_fix is not none %}{{ r.minutes_to_fix }} min{% else %}-{% endif %}</td>
+        <td><span class="badge badge-{{ 'green' if r.state == 'confirmed' else 'red' if r.state == 'still_showing' else 'gray' }}"><span class="dot"></span>{{ r.state_label | tr }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="note">No fixes have been reported yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

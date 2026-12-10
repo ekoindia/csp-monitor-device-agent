@@ -64,7 +64,7 @@ class Creating(UsersBase):
     def test_bad_lines_are_skipped_with_a_reason_and_good_ones_still_created(self):
         html = self.admin_add("ok.person, Good Person, RM\nBAD LOGIN, Someone, RM\nx, Short, DC\nok.person, Duplicate, RM\nnew.one, Name, XX\nadmin, Not Allowed, RM")
         self.assertEqual(len(self.q("SELECT 1 FROM admin_users WHERE role='viewer'")), 1)
-        for reason in ("3-32 characters", "already exists", "must be RM or DC"):
+        for reason in ("3-32 characters", "already exists", "must be RM, DC or TECH"):
             self.assertIn(reason, html)
 
     def test_cap_on_how_many_at_once(self):

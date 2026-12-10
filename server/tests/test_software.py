@@ -106,10 +106,38 @@ class Stored(RouteTestCase):
     def test_the_initial_requirements_come_from_the_supplied_package(self):
         rows = {r["key"]: r["min_version"] for r in self.q("SELECT key, min_version FROM software_requirements")}
         self.assertEqual(rows, {"llt": "5.2.4", "usb_drivers": "3.12", "gps_driver": "3.8.2023.2", "morpho_rd": "5.0.0.10",
-                                "periservice": "1.1.66", "epson_driver": "1.12", "epson_software": "0"})
-        # versions not known yet: seeded inactive, so no CSP is judged until an administrator sets them
+                                "periservice": "1.1.66", "epson_driver": "1.12", "epson_software": "2.0.24.5"})
         inactive = {r[0] for r in self.q("SELECT key FROM software_requirements WHERE active=0")}
-        self.assertEqual(inactive, {"epson_software"})
+        self.assertEqual(inactive, set())          # every program, including the Epson Puras service, is judged
+
+    def test_an_untouched_puras_row_from_an_earlier_release_is_upgraded_once_but_an_admins_edit_is_kept(self):
+        with db.get_connection() as conn:
+            conn.execute("UPDATE software_requirements SET min_version='0', active=0, updated_by='system' WHERE key='epson_software'")
+            conn.commit()
+        db.setup()
+        self.assertEqual([tuple(r) for r in self.q("SELECT min_version, active FROM software_requirements WHERE key='epson_software'")],
+                         [("2.0.24.5", 1)])
+        with db.get_connection() as conn:
+            software.set_requirement(conn, "epson_software", "2.0.25.0", "newer", True, "admin")
+            conn.commit()
+        db.setup()
+        self.assertEqual(self.q("SELECT min_version FROM software_requirements WHERE key='epson_software'")[0][0], "2.0.25.0")
+
+    def test_windows_comma_file_versions_compare_correctly(self):
+        self.assertEqual(software.parse_version("2, 0, 24, 5"), (2, 0, 24, 5))
+        self.assertEqual(software.compare("2, 0, 24, 5", "2.0.24.5"), 0)
+        self.assertEqual(software.compare("2, 0, 24, 3", "2.0.24.5"), -1)
+        self.assertEqual(software.compare("2.0.25.0", "2.0.24.5"), 1)
+
+    def test_a_missing_or_old_puras_service_is_now_reported(self):
+        req = {"epson_software": {"min_version": "2.0.24.5", "active": 1}}
+        item = {"key": "epson_software", "name": "Epson printer software (Puras service)", "device": "printer", "installed": False,
+                "version": "", "source": "", "running": None, "expected": True, "crashes_7d": 0, "crashes_24h": 0}
+        self.assertEqual(software.verdict(item, req["epson_software"])[0], "missing")
+        item.update(installed=True, version="2, 0, 20, 1")
+        self.assertEqual(software.verdict(item, req["epson_software"])[0], "outdated")
+        item.update(version="2, 0, 24, 5")
+        self.assertEqual(software.verdict(item, req["epson_software"])[0], "ok")
 
     def test_seeding_runs_once_and_never_overwrites_an_edit(self):
         with db.get_connection() as conn:

@@ -17,6 +17,11 @@ import routes_campaigns  # noqa: F401  (adds the Email Campaigns pages and JSON 
 import routes_users  # noqa: F401  (Users screen + change-password screen)
 import routes_learning  # noqa: F401  (diagnosis outcomes page and the "was this right?" answers)
 import routes_ai  # noqa: F401  (AI drafting assistant endpoints and the AI quality pages)
+import routes_growth_intel  # noqa: F401  (Growth Opportunities pages: business analytics from the Calling Sheet, admin only)
+import routes_alerts  # noqa: F401  (problem pop-up feed)
+import routes_links  # noqa: F401  (link a sub code to its main CSP)
+import routes_leads  # noqa: F401  (call leads: Micro-ATM / passbook printer leads from install calls)
+import routes_fixes  # noqa: F401  ('I fixed this' records and their report)
 import routes_issues  # noqa: F401  (fleet-wide Issues page, outage alerts, detection settings, terminal registry)
 from campaign_public import public_bp
 from growth_platform import growth_bp  # the CSP Growth Platform (device sales drip, order page, orders) at /growth

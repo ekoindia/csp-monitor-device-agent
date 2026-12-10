@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ c.id }} WhatsApp - Vaidya{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('growth.whatsapp_home') }}">&larr; WhatsApp campaigns</a></p>
+<h1>{{ c.id }} &middot; {{ c.name }}</h1>
+<p class="note">{{ product.name }} &middot; {{ c.recipients|length }} CSPs &middot; created {{ c.createdAt|ist }} by {{ c.createdBy }}
+  &middot; status: <strong>{{ c.status|replace('_', ' ') }}</strong>{% if c.sentAt %} &middot; sent {{ c.sentAt|ist }}{% endif %}</p>
+
+{% if not live %}
+<div class="banner banner-dry"><strong>Dry-run mode.</strong> Test and Send only show what would happen: GROWTH_WHATSAPP_MODE is not 'live' on the server.</div>
+{% endif %}
+{% if c.status == 'awaiting_approval' %}
+<div class="banner banner-dry"><strong>Meta is reviewing the message template</strong>{% if c.templateName %} ({{ c.templateName }}){% endif %}. Nothing has been sent. Click <em>Send</em> again later with the same count - it goes out as soon as Meta approves.</div>
+{% elif c.status == 'rejected' %}
+<div class="banner banner-live"><strong>Meta rejected the template:</strong> {{ c.rejectReason }} - create a new campaign with changed wording.</div>
+{% elif c.status == 'check_needed' %}
+<div class="banner banner-live"><strong>Not certain whether this campaign went out</strong>{% if c.checkNote %} ({{ c.checkNote }}){% endif %}. It will not be sent again until you click <em>Check with WhatsApp</em> below: if WhatsApp has the send, it is attached here; if not, the campaign can be sent again.</div>
+{% endif %}
+{% if c.deliveryErrors %}
+<div class="banner banner-live"><strong>Why messages failed:</strong>
+  {% for reason, n in c.deliveryErrors.items() %}{{ reason }}: <strong>{{ n }}</strong>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+  {% if 'payment' in (c.deliveryErrors.keys()|join(' ')|lower) %}<br>A "payment issue" means the WhatsApp Business account's Meta billing is not set up for marketing messages - the person who runs the WhatsApp Bulk Sender must fix it in Meta's WhatsApp Manager (Billing) before these CSPs can be messaged.{% endif %}
+</div>
+{% endif %}
+
+<div class="kpi-grid cols-auto">
+  <div class="kpi-card"><div class="kpi-value">{{ totals.recipients }}</div><div class="kpi-label">CSPs</div></div>
+  <div class="kpi-card"><div class="kpi-value">{{ totals.delivered }}</div><div class="kpi-label">Delivered</div><div class="note">{{ totals.failed }} failed</div></div>
+  <div class="kpi-card"><div class="kpi-value">{{ totals.read }}</div><div class="kpi-label">Read</div></div>
+  <div class="kpi-card"><div class="kpi-value">{{ totals.replied }}</div><div class="kpi-label">Replied</div></div>
+  <div class="kpi-card"><div class="kpi-value">{{ totals.clicked }}</div><div class="kpi-label">Opened the order link</div></div>
+  <div class="kpi-card tint-ok"><div class="kpi-value">{{ totals.ordered }}</div><div class="kpi-label">Ordered</div></div>
+</div>
+
+{% if c.status not in ['sent', 'sending'] %}
+<div class="panel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <form method="post" action="{{ url_for('growth.whatsapp_refresh', cid=c.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn {{ 'btn-primary' if c.status == 'check_needed' else 'btn-outline' }}" type="submit">Check with WhatsApp</button>
+  </form>
+  <span class="note">Looks up whether this campaign was already sent (for example if the page lost WhatsApp's answer). Reads only - never sends.</span>
+</div>
+{% endif %}
+{% if c.status not in ['sent', 'sending', 'check_needed'] %}
+<div class="panel">
+  <h2>1. Send a test to your own number</h2>
+  <form method="post" action="{{ url_for('growth.whatsapp_test', cid=c.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="phone" placeholder="10-digit mobile, e.g. 8789053504" required>
+    <button class="btn btn-outline" type="submit">Send test</button>
+  </form>
+  <p class="note">The test uses this campaign's exact wording with "Test" as the name and links to the plain order page, so it never counts as a CSP's click.{% if c.tests %} Tests so far: {% for t in c.tests %}...{{ t.phone }} ({{ t.mode }}, {{ t.at|ist }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+
+  <h2>2. Send to all {{ c.recipients|length }} CSPs</h2>
+  <form method="post" action="{{ url_for('growth.whatsapp_send', cid=c.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Type <strong>{{ c.recipients|length }}</strong> to confirm <input name="confirm" autocomplete="off" required style="width:90px"></label>
+    <button class="btn btn-primary" type="submit">Send</button>
+  </form>
+  <p class="note">Sent once only. Each CSP gets one message as a Meta-approved marketing template; a new template is reviewed by Meta first (minutes to a day).</p>
+</div>
+{% else %}
+<div class="panel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <form method="post" action="{{ url_for('growth.whatsapp_refresh', cid=c.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit">Refresh delivery &amp; replies</button>
+  </form>
+  <a class="btn btn-outline" href="{{ url_for('growth.whatsapp_export', cid=c.id) }}">Download progress (CSV)</a>
+  <span class="note">{% if c.deliveryAt %}Last refreshed {{ c.deliveryAt|ist }}.{% else %}Not refreshed yet - delivery status takes a few minutes to arrive.{% endif %} Orders and link taps update by themselves.</span>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>Message (example for {{ c.recipients[0].name if c.recipients else '' }})</h2>
+  <pre style="white-space:pre-wrap;font-family:inherit;margin:0">{{ sample }}</pre>
+</div>
+
+{% if c.replies %}
+<div class="panel">
+  <h2>Replies ({{ c.replies|length }})</h2>
+  <table><thead><tr><th>From</th><th>Message</th><th>Time</th></tr></thead><tbody>
+  {% for r in c.replies %}<tr><td>...{{ r.phone[-4:] }}</td><td>{{ r.text }}</td><td>{{ r.at }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h2 style="margin:0">CSPs</h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      {% for key, label in [('', 'All'), ('not_delivered', 'Not delivered'), ('read_no_click', 'Read, no click'), ('clicked_no_order', 'Clicked, no order'), ('replied', 'Replied'), ('ordered', 'Ordered')] %}
+      <a class="btn btn-sm {{ 'btn-primary' if show == key else 'btn-outline' }}" href="{{ url_for('growth.whatsapp_campaign', cid=c.id, show=key or None) }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <table style="margin-top:10px">
+    <thead><tr><th>CSP code</th><th>Name</th><th>Mobile</th><th>RM</th><th>Delivery</th><th>Replied</th><th>Opened link</th><th>Order</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.cspCode }}</td><td>{{ r.name }}</td><td>...{{ r.phone[-4:] }}</td><td>{{ r.rm }}</td>
+        <td>{{ r.delivery or '-' }}</td><td>{{ 'yes' if r.replied else '' }}</td>
+        <td>{{ r.clickedAt|ist if r.clickedAt else '' }}</td>
+        <td>{% if r.orderId %}{{ r.orderId }} &middot; {{ r.orderStatus|replace('_', ' ') }}{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="note">No CSPs in this view.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

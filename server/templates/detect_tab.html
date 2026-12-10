@@ -1,0 +1,37 @@
+{# The "Detection ideas" tab of Diagnosis Outcomes (administrators only). Included by diagnosis_outcomes.html. #}
+<p class="note">Ideas from the Claude CLI for extra <strong>read-only</strong> checks the agent could do for each device, so problems are found earlier or more precisely.
+  These are only proposals. <strong>Accept</strong> or <strong>Reject</strong> records your decision here; nothing changes in any agent until someone builds, signs and releases it.
+  Rejected ideas are not offered again. Each idea was checked automatically (no changes to the PC, no customer data, no fingerprint data).</p>
+{% for dev, label in labels.items() %}
+<h2>{{ label }}</h2>
+{% set items = ideas.get(dev, []) %}
+{% if not items %}
+<div class="panel"><p class="note" style="margin:12px">No ideas yet. Run the guidance refresh on your PC (see GROWTH_INTELLIGENCE_AUDIT.md) and import it.</p></div>
+{% else %}
+<div class="panel">
+  <table>
+    <thead><tr><th>Idea</th><th>How the agent could detect it</th><th>Effort</th><th>Decision</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      <tr>
+        <td><strong>{{ i.title }}</strong><div class="note">{{ i.what_to_check }}</div><div class="note"><em>Why it helps:</em> {{ i.why_it_helps }}</div></td>
+        <td class="note">{{ i.how_agent_could_detect }}</td>
+        <td><span class="badge badge-{{ 'green' if i.effort == 'easy' else 'amber' if i.effort == 'medium' else 'red' }}"><span class="dot"></span>{{ i.effort }}</span>
+          {% if i.needs_vendor_data %}<div class="note">Needs information from the device vendor</div>{% endif %}</td>
+        <td>
+          <span class="badge badge-{{ 'green' if i.status == 'accepted' else 'gray' if i.status == 'rejected' else 'amber' }}"><span class="dot"></span>{{ i.status }}</span>
+          {% if i.reviewed_by %}<div class="note">{{ i.reviewed_by }}, {{ i.reviewed_at }}{% if i.review_note %}: {{ i.review_note }}{% endif %}</div>{% endif %}
+          <form method="post" action="{{ url_for('ui.review_detection_idea', idea_id=i.id) }}" style="margin-top:6px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input name="note" placeholder="optional note" maxlength="300" aria-label="Note">
+            {% if i.status != 'accepted' %}<button class="btn btn-primary btn-sm" name="status" value="accepted" type="submit">Accept</button>{% endif %}
+            {% if i.status != 'rejected' %}<button class="btn btn-sm" name="status" value="rejected" type="submit">Reject</button>{% endif %}
+            {% if i.status != 'new' %}<button class="btn btn-sm" name="status" value="new" type="submit">Reopen</button>{% endif %}
+          </form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endfor %}

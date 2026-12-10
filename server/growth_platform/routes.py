@@ -28,7 +28,8 @@ from .core import config, emailer, engine, forms, metrics, orders, orderpage, ou
 FRONTEND_DIR = str(Path(__file__).resolve().parent / "frontend")
 PREFIX = "/growth"
 
-growth_bp = Blueprint("growth", __name__, url_prefix=PREFIX)
+# template_folder: the WhatsApp campaign pages ship inside this package (they extend the console's own base.html).
+growth_bp = Blueprint("growth", __name__, url_prefix=PREFIX, template_folder="templates")
 
 
 # --------------------------------------------------------------------- auth
@@ -57,7 +58,8 @@ def _require_console_login():
         if sub.startswith("/api/"):
             return jsonify({"error": "Login required"}), 401
         return redirect(url_for("ui.login"))
-    if request.method == "POST" and not verify_csrf(request.headers.get("X-CSRF-Token", "")):
+    # The dashboard's fetch() calls send the token as a header; the server-rendered WhatsApp pages post it as a form field.
+    if request.method == "POST" and not verify_csrf(request.headers.get("X-CSRF-Token", "") or request.form.get("csrf_token", "")):
         return jsonify({"error": "Invalid or missing CSRF token - please reload the page and try again."}), 400
     return None
 

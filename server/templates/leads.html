@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Call leads - Vaidya{% endblock %}
+{% block body %}
+<h1>Call leads</h1>
+<p class="note">While installing the agent on a call, you ask whether the operator has a Micro-ATM and a passbook printer. If they do not, and you encourage them to buy one, record it here as a lead. This page only keeps the record: it sends nothing and changes nothing on any CSP.</p>
+
+<div class="kpi-grid cols-auto">
+  <div class="kpi-card tone-brand"><div class="kpi-value">{{ s.total }}</div><div class="kpi-label">Leads</div><div class="kpi-foot">{{ s.from_calls }} from install calls</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ s.microatm }}</div><div class="kpi-label">Micro-ATM leads</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ s.printer }}</div><div class="kpi-label">Passbook printer leads</div></div>
+  <div class="kpi-card tone-amber"><div class="kpi-value">{{ s.interested + s.thinking }}</div><div class="kpi-label">Still open</div><div class="kpi-foot">{{ s.interested }} interested &middot; {{ s.thinking }} thinking</div></div>
+  <div class="kpi-card tone-ok"><div class="kpi-value">{{ s.ordered }}</div><div class="kpi-label">Placed an order</div><div class="kpi-foot">{{ (s.conversion ~ '% of leads') if s.conversion is not none else '-' }}</div></div>
+  <div class="kpi-card tone-zero"><div class="kpi-value">{{ s.not_interested }}</div><div class="kpi-label">Not interested</div></div>
+</div>
+
+{% if is_admin() %}
+<div class="panel" style="padding:12px 16px">
+  <h2 style="font-size:1.05rem;margin:0 0 6px">Add a lead</h2>
+  <form method="post" action="{{ url_for('ui.leads_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="l-csp" class="note">CSP code</label>
+    <input id="l-csp" name="csp_id" value="{{ prefill }}" placeholder="1A850001" maxlength="8" required style="width:120px;text-transform:uppercase">
+    {% if prefill_name %}<span class="note">{{ prefill_name }}</span>{% endif %}
+    <span style="margin-left:12px">Does not have:</span>
+    {% for k, l in devices.items() %}<label style="margin-left:8px"><input type="checkbox" name="device" value="{{ k }}"> {{ l }}</label>{% endfor %}
+    <select name="status" aria-label="Status" style="margin-left:12px">{% for k, l in statuses.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <select name="source" aria-label="Where the lead came from">{% for k, l in sources.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <input name="note" maxlength="300" placeholder="Short note (optional)" aria-label="Short note" style="min-width:240px">
+    <button class="btn btn-primary btn-sm" type="submit">Save lead</button>
+  </form>
+  <div class="note">If the CSP already has a lead for that device, it is updated instead of added twice.</div>
+</div>
+{% endif %}
+
+<div class="table-card">
+  <form method="get" class="toolbar" role="search">
+    <select name="device" class="auto-submit" aria-label="Device"><option value="">All devices</option>{% for k, l in devices.items() %}<option value="{{ k }}" {{ 'selected' if f.device == k }}>{{ l }}</option>{% endfor %}</select>
+    <select name="status" class="auto-submit" aria-label="Status"><option value="">Any status</option>{% for k, l in statuses.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ l }}</option>{% endfor %}</select>
+    <select name="source" class="auto-submit" aria-label="Source"><option value="">Any source</option>{% for k, l in sources.items() %}<option value="{{ k }}" {{ 'selected' if f.source == k }}>{{ l }}</option>{% endfor %}</select>
+    <button type="submit" class="btn">Apply</button>
+    <a href="{{ url_for('ui.leads_page') }}">Clear</a>
+    <a href="{{ url_for('ui.leads_csv', device=f.device, status=f.status, source=f.source) }}">Download (CSV)</a>
+  </form>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th>CSP</th><th>Device</th><th>Status</th><th>Source</th><th>Note</th><th>Updated</th>{% if is_admin() %}<th>Change</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('ui.csp_detail', csp_id=r.csp_id) }}"><strong>{{ r.csp_id }}</strong></a>{% if r.csp_name %}<div class="note">{{ r.csp_name }}</div>{% endif %}</td>
+        <td>{{ r.device_label }}</td>
+        <td><span class="badge badge-{{ 'green' if r.status == 'ordered' else 'amber' if r.status in ('interested', 'thinking') else 'gray' }}"><span class="dot"></span>{{ r.status_label }}</span></td>
+        <td class="note">{{ r.source_label }}</td>
+        <td class="note">{{ r.note or '-' }}
+          <details><summary>History ({{ events[r.id] | length }})</summary>
+            <ul>{% for e in events[r.id] %}<li>{{ e.at | ist }}: {{ statuses.get(e.status, e.status) }} <span class="note">by {{ e.by }}{% if e.note %} &middot; {{ e.note }}{% endif %}</span></li>{% endfor %}</ul></details></td>
+        <td class="note">{{ r.updated_at | relative_time }}</td>
+        {% if is_admin() %}<td><form method="post" action="{{ url_for('ui.leads_status', lead_id=r.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select name="status" aria-label="New status">{% for k, l in statuses.items() %}<option value="{{ k }}" {{ 'selected' if r.status == k }}>{{ l }}</option>{% endfor %}</select>
+          <button class="btn btn-outline btn-sm" type="submit">Update</button></form></td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="note">No leads yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if total > rows|length %}<p class="note" style="padding:8px 14px">{{ rows|length }} / {{ total }} shown. Use the filters or the CSV for the rest.</p>{% endif %}
+</div>
+{% endblock %}

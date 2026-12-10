@@ -16,7 +16,7 @@ from auth import hash_password, verify_password
 from events import record_audit
 
 ROLES = ("admin", "viewer")
-TITLES = ("RM", "DC")
+TITLES = ("RM", "DC", "TECH")
 LOGIN_RX = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 MAX_BULK = 60
 MIN_PASSWORD = 8
@@ -82,7 +82,7 @@ def create_viewer(conn, actor, login_id, full_name, title=""):
         raise UserError("The login must be 3-32 characters: lower-case letters, numbers, dot, dash or underscore.")
     title = (title or "").strip().upper()
     if title and title not in TITLES:
-        raise UserError("The role must be RM or DC.")
+        raise UserError("The role must be RM, DC or TECH.")
     name = _clean_name(full_name)
     if get(conn, login_id):
         raise UserError("The login '%s' already exists." % login_id)

@@ -347,12 +347,18 @@ def wait_for_local_ui(timeout=45, http=None, sleep=time.sleep):
     return False
 
 
+# On a slow PC the first Windows scan can take minutes. The setup must never sit on its last step for long: after these waits it
+# finishes anyway (the monitor keeps running and completes its first check in the background).
+REPORT_WAIT_SECONDS = 90
+STATUS_WAIT_SECONDS = 45
+
+
 def initial_report(http=None):
     """Ask the running agent for its first health check + heartbeat. -> (ok, message)."""
     import requests
     http = http or requests
     try:
-        r = http.post(LOCAL_UI + "/report_now", timeout=180)
+        r = http.post(LOCAL_UI + "/report_now?quick=1", timeout=REPORT_WAIT_SECONDS)
         body = r.json()
         return bool(body.get("ok")), str(body.get("error") or "")
     except Exception as e:
@@ -363,7 +369,7 @@ def fetch_summary(http=None):
     import requests
     http = http or requests
     try:
-        return http.get(LOCAL_UI + "/status", timeout=180).json()
+        return http.get(LOCAL_UI + "/status", timeout=STATUS_WAIT_SECONDS).json()
     except Exception:
         return {}
 

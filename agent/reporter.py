@@ -175,7 +175,9 @@ def check_confirmed(cfg, wait=None):
     return health
 
 
-def build_payload(cfg: dict) -> dict:
+def build_payload(cfg: dict, quick: bool = False) -> dict:
+    """`quick`: never wait for the heavy Windows evidence (drivers, event logs, software inventory). Use what the background check
+    already collected, or send the basic device status now and let a full report follow. Used for the first report after setup."""
     health = check_confirmed(cfg)
     # Self-configure: a confidently-recognized real device gets saved as the
     # actual selection, not just used transiently for this one check - so a
@@ -196,8 +198,13 @@ def build_payload(cfg: dict) -> dict:
     health = device_health.apply_verification(health, config_store.confirmed_map(cfg), functional)
     # Root-cause diagnosis from real Windows/vendor evidence. If it ever fails the
     # heartbeat still goes out with the basic status, never the other way round.
+    evidence = None
+    if quick:
+        evidence = diagnostics.latest_evidence()
+        if evidence is None:
+            evidence = diagnostics.empty_evidence()          # "not checked yet", never "healthy"
     try:
-        diagnosis = diagnostics.analyze(health, cfg, functional)
+        diagnosis = diagnostics.analyze(health, cfg, functional, evidence=evidence)
     except Exception:
         diagnosis = {}
     health = dict(health)
@@ -221,7 +228,7 @@ def build_payload(cfg: dict) -> dict:
     })
 
 
-def report_once() -> dict:
+def report_once(quick: bool = False) -> dict:
     """One check-and-send cycle. Never raises — returns {"ok": bool, ...} so
     the caller (loop or a manual "Report now" button) can show what happened.
 
@@ -241,7 +248,7 @@ def report_once() -> dict:
     if not config_store.is_registered(cfg):
         return {"ok": False, "error": "agent not registered yet — set server URL, "
                                        "CSP ID and API key in the local status page"}
-    payload = build_payload(cfg)
+    payload = build_payload(cfg, quick=quick)
     url = cfg["server_url"].rstrip("/") + "/api/report"
     # .strip() defends against a stray whitespace character already saved in
     # an older config (before local_ui.py started stripping on save) - a
