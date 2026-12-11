@@ -230,6 +230,12 @@ _configure_logging()
 setup()
 app = create_app()
 
+# Daily database backup + old-event retention. On by default (set CSP_MONITOR_MAINTENANCE=0 to switch off, as the tests do).
+if os.environ.get("CSP_MONITOR_MAINTENANCE", "1") != "0":
+    import maintenance as _maintenance
+    from db import db_path as _db_path, get_connection as _gc
+    _maintenance.start(_db_path, _gc)
+
 # Opt-in background sender for launched / scheduled email campaigns (CSP_MONITOR_CAMPAIGN_WORKER=1). Off by default so tests and
 # one-off scripts that import this module never start a thread. It only ever sends campaigns a person has explicitly launched.
 if os.environ.get("CSP_MONITOR_CAMPAIGN_WORKER") == "1":

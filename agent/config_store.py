@@ -12,6 +12,18 @@ import threading
 
 _LOCK = threading.Lock()
 
+
+def is_secure_server_url(url: str) -> bool:
+    """https:// always; plain http:// only for this PC itself (development). A real server over http would send the API key unencrypted."""
+    u = (url or "").strip().lower()
+    if u.startswith("https://"):
+        return True
+    if u.startswith("http://"):
+        host = u[len("http://"):].split("/")[0].rsplit("@", 1)[-1]
+        host = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+        return host in ("localhost", "127.0.0.1", "[::1]")
+    return False
+
 DEFAULTS = {
     "csp_id": "",
     "api_key": "",

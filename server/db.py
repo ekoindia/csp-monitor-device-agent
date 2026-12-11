@@ -141,18 +141,49 @@ def _migrate_gi_ai_notes(conn):
         conn.execute("ALTER TABLE gi_ai_notes ADD COLUMN action_text TEXT")
 
 
+def _create_bootstrap_admin(conn):
+    """First start on an empty database. There is NO built-in password:
+    - CSP_MONITOR_ADMIN_PASSWORD (a deployment secret) is used if set, or
+    - a random one-time password is generated, written to initial_admin_password.txt beside the database (owner-only) and the
+      administrator is forced to choose their own at first login.
+    Nothing readable in the source code can ever log in."""
+    import logging
+    import secrets
+    from auth import hash_password
+    log = logging.getLogger("csp_monitor.db")
+    given = os.environ.get("CSP_MONITOR_ADMIN_PASSWORD", "")
+    if given:
+        if len(given) < 10:
+            log.warning("CSP_MONITOR_ADMIN_PASSWORD is shorter than 10 characters - choose a stronger one")
+        password, force = given, 0
+    else:
+        password, force = secrets.token_urlsafe(12), 1
+        target = os.path.join(os.path.dirname(os.path.abspath(db_path())), "initial_admin_password.txt")
+        try:
+            with open(target, "w", encoding="utf-8") as f:
+                f.write("Login ID: admin\nOne-time password: %s\nYou must change it at first login. Delete this file afterwards.\n" % password)
+            try:
+                os.chmod(target, 0o600)
+            except OSError:
+                pass
+            log.warning("First start: a one-time admin password was written to %s - read it, sign in, change it, delete the file", target)
+        except OSError:
+            log.error("Could not write the one-time admin password file; set CSP_MONITOR_ADMIN_PASSWORD and restart with an empty database")
+    conn.execute("INSERT INTO admin_users (login_id, password, created_at) VALUES (?,?,?)", ("admin", hash_password(password), _now()))
+    return force
+
+
 def setup():
     with get_connection() as conn:
         with open(SCHEMA, "r", encoding="utf-8") as f:
             conn.executescript(f.read())
         cur = conn.execute("SELECT COUNT(*) c FROM admin_users").fetchone()
         if cur["c"] == 0:
-            from auth import hash_password
-            conn.execute(
-                "INSERT INTO admin_users (login_id, password, created_at) VALUES (?,?,?)",
-                ("admin", hash_password("admin123"), _now()))
+            force_change = _create_bootstrap_admin(conn)
         _migrate_csps_columns(conn)
         _migrate_admin_users(conn)
+        if cur["c"] == 0 and force_change:
+            conn.execute("UPDATE admin_users SET must_change_password=1 WHERE login_id='admin'")
         _migrate_api_keys_table(conn)
         _migrate_device_issues(conn)
         _migrate_gi_ai_notes(conn)

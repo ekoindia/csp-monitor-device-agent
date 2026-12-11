@@ -74,8 +74,9 @@ def load_installer_config(source_dir=SOURCE_DIR):
     except (OSError, ValueError):
         raise InstallError("This installer is incomplete: it does not contain the server address. Please ask your administrator for a new installer.")
     url = str(cfg.get("server_url", "")).strip()
-    if not url.lower().startswith(("https://", "http://")):
-        raise InstallError("This installer has an invalid server address. Please ask your administrator for a new installer.")
+    import config_store
+    if not config_store.is_secure_server_url(url):
+        raise InstallError("This installer has an invalid or unsafe server address (it must start with https://). Please ask your administrator for a new installer.")
     cfg["server_url"] = url
     return cfg
 

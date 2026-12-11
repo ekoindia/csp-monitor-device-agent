@@ -40,6 +40,16 @@ if not defined PYEXE (
         pause
         exit /b 1
     )
+    REM never run a downloaded installer unless Windows confirms it is genuinely signed by the Python Software Foundation
+    powershell -NoProfile -Command "$s = Get-AuthenticodeSignature '!PYINSTALLER!'; if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like '*Python Software Foundation*') { exit 0 } else { exit 1 }"
+    if errorlevel 1 (
+        del "!PYINSTALLER!" >nul 2>nul
+        echo.
+        echo The downloaded Python installer failed its safety check, so it was not run. Please contact your administrator.
+        echo python installer signature check failed >> "%LOG%"
+        pause
+        exit /b 1
+    )
     "!PYINSTALLER!" /quiet InstallAllUsers=0 PrependPath=1 Include_test=0
     del "!PYINSTALLER!" >nul 2>nul
     for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*") do (

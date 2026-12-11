@@ -17,6 +17,8 @@ def make_test_app():
     os.remove(path)  # db.setup() creates it fresh
     os.environ["CSP_MONITOR_DB_PATH"] = path
     os.environ.setdefault("CSP_MONITOR_SECRET_KEY", "test-secret-key-not-for-production")
+    os.environ.setdefault("CSP_MONITOR_MAINTENANCE", "0")                  # no background backup thread in tests
+    os.environ.setdefault("CSP_MONITOR_ADMIN_PASSWORD", "admin123")     # tests sign in with this; production has no built-in password
     os.environ.setdefault("CSP_MONITOR_TELEMETRY_SYNC", "1")      # AI telemetry writes inline in tests (production queues them)
     # app.py configures logging once at first import (logging.basicConfig is
     # a no-op on later calls) - without this, running tests would leave a

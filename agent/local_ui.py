@@ -22,6 +22,30 @@ log = logging.getLogger("csp_agent.local_ui")
 
 app = Flask(__name__)
 
+_LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]", "::1")
+
+
+def _hostname(value: str) -> str:
+    value = (value or "").strip().lower()
+    if value.startswith("["):                       # [::1]:5057
+        return value.split("]")[0] + "]"
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+@app.before_request
+def _local_only_guard():
+    """This page can change the server address and API key, so a web page must never be able to drive it.
+    - Host must be this PC (stops DNS-rebinding: an attacker's domain that resolves to 127.0.0.1 sends its own Host).
+    - A state-changing request that carries an Origin (every cross-site browser request does) must come from this PC.
+    Programs on the PC itself (the installer, the agent) send no Origin and are unaffected."""
+    if _hostname(request.host) not in _LOCAL_HOSTS:
+        return jsonify({"ok": False, "error": "Not allowed."}), 403
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("Origin")
+        if origin and _hostname(origin.split("://", 1)[-1].split("/")[0]) not in _LOCAL_HOSTS:
+            return jsonify({"ok": False, "error": "Not allowed."}), 403
+    return None
+
 PAGE = """
 <!doctype html>
 <title>Vaidya Agent</title>
@@ -660,6 +684,8 @@ def configure():
     # different from what the server actually stored, so every report is
     # silently rejected as "invalid API key" with no visible sign why.
     data = {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
+    if data.get("server_url") and not config_store.is_secure_server_url(data["server_url"]):
+        return jsonify({"ok": False, "error": "Not saved. The server address must start with https:// so the key is never sent unencrypted."})
     sp = data.get("software_process")
     if isinstance(sp, str) and sp and not device_health.valid_process_name(sp):
         return jsonify({"ok": False, "error": "Not saved. " + device_health.PROCESS_NAME_HELP})

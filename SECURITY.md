@@ -31,17 +31,27 @@
   browsers deny cross-origin reads by default. If a legitimate cross-origin
   consumer is ever needed, add an explicit, narrow allow-list then — don't
   default to `*`.
-- **`admin`/`admin123` is still the bootstrapped default** on any brand-new
-  database — change it immediately after first login (see
-  [OPERATIONS.md](OPERATIONS.md) for the reset procedure if the UI doesn't
-  have a change-password flow yet).
+- **No built-in admin password.** A brand-new database takes the first
+  administrator password from `CSP_MONITOR_ADMIN_PASSWORD` (a deployment
+  secret), or generates a random one-time password written to
+  `initial_admin_password.txt` beside the database (owner-only) and forces a
+  change at first login. Delete that file afterwards.
+- **Failed logins and data exports are in the audit trail** (`login_failed`,
+  `export_fleet_csv`); the CSV export is administrator-only.
+- **Daily database backup** (`backups/`, last 7 kept, same protection as the
+  database) and **180-day retention** of device events (`maintenance.py`).
+- **The agent's local setup page** only answers to this PC (Host check) and
+  refuses cross-site requests; the agent and installer refuse a server
+  address that is not `https://` (except `localhost` for development).
+- **The setup downloads Python only if it carries a valid Python Software
+  Foundation signature.**
 
 ## Security checklist (before calling a deployment production-ready)
 
 - [ ] `CSP_MONITOR_SECRET_KEY` set to a real random value (not left to the
       random-per-process fallback, so sessions survive a restart)
 - [ ] `CSP_MONITOR_FORCE_HTTPS=1` set once genuinely behind TLS
-- [ ] Default admin password changed from `admin123`
+- [ ] `CSP_MONITOR_ADMIN_PASSWORD` set (or the one-time password changed and `initial_admin_password.txt` deleted)
 - [ ] `monitor.db` is NOT committed to git (already `.gitignore`d) and is
       backed up somewhere the admin can actually reach in an emergency
 - [ ] The real Dockerfile with any baked-in secrets is kept OUT of any

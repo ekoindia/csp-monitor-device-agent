@@ -59,6 +59,12 @@
   </div>
 </div>
 
+{% if absent_72h %}
+<div class="flash" role="alert" style="margin-bottom:12px">
+  {% if ui_lang() == 'hi' %}<b>{{ absent_72h | length }}</b> CSP ने 72 घंटे या उससे ज़्यादा से रिपोर्ट नहीं किया है। पीसी बंद हो सकता है या एजेंट हट गया हो सकता है - लिंक ब्रांच को बताएँ।{% else %}<b>{{ absent_72h | length }}</b> CSP{{ 's' if absent_72h | length != 1 }} have not reported for 72 hours or more. The PC may be off or the agent removed - escalate to the link branch.{% endif %}
+  <span class="sub">{% for c in absent_72h[:5] %}{{ c.csp_id }}{{ ', ' if not loop.last }}{% endfor %}{% if absent_72h | length > 5 %} ...{% endif %}</span>
+</div>
+{% endif %}
 <div class="section-head" style="margin-top:0">
   <h2>{{ 'Connectivity' | tr }}</h2>
   <span class="hint">{% if ui_lang() == 'hi' %}ऑनलाइन = पिछले {{ window }} मिनट में रिपोर्ट किया &middot; देर से = एक घंटे के अंदर &middot; ऑफ़लाइन = उससे ज़्यादा, या कभी नहीं{% else %}Online = reported in the last {{ window }} min &middot; Stale = within the hour &middot; Offline = longer, or never{% endif %}</span>

@@ -34,8 +34,10 @@ python app.py
 ```
 
 Opens on `http://127.0.0.1:5100` (or set `PORT`). First run creates
-`monitor.db` with a default admin login `admin` / `admin123` — **change this
-immediately** on any real deployment (see [SECURITY.md](SECURITY.md)).
+`monitor.db` with an `admin` login. There is **no built-in password**: set
+`CSP_MONITOR_ADMIN_PASSWORD` before the first start, or read the random one-time
+password written to `initial_admin_password.txt` beside the database (you must
+change it at first login; delete the file afterwards). See [SECURITY.md](SECURITY.md).
 
 ## Running the tests
 

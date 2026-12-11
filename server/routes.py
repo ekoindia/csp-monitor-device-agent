@@ -94,6 +94,9 @@ def login():
             log.info("%s login: %s", "admin" if u["role"] == "admin" else "viewer", u["login_id"])
             return redirect(url_for("ui.account_password") if u["must_change_password"] else url_for("ui.fleet"))
         log.warning("failed login attempt for login_id=%r from %s", lid, request.remote_addr)
+        with get_connection() as conn:       # kept in the database audit trail, not only the rolling text log
+            record_audit(conn, (lid or "?")[:60], "login_failed", "", "from %s" % (request.remote_addr or "unknown"))
+            conn.commit()
         flash("Invalid credentials")
     return render_template("login.html")
 
@@ -199,6 +202,29 @@ def _filter_and_sort(csps, q, status_filter, problems_only, sort, direction):
     return csps
 
 
+ABSENT_HOURS = 72
+
+
+def _absent_csps(csps, now=None):
+    """CSPs that reported before but have been silent for ABSENT_HOURS or more: the PC is off, broken, or the agent was removed.
+    (A CSP that never reported is a different thing - it has not been set up yet.)"""
+    now = now or datetime.now(timezone.utc)
+    out = []
+    for c in csps:
+        ls = c.get("last_seen")
+        if not ls:
+            continue
+        try:
+            t = datetime.fromisoformat(ls)
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        if (now - t).total_seconds() >= ABSENT_HOURS * 3600:
+            out.append(c)
+    return out
+
+
 @ui_bp.route("/")
 @read_access_required
 def fleet():
@@ -223,6 +249,7 @@ def fleet():
     stale = sum(1 for c in csps if c["state"] == STALE)
     offline = sum(1 for c in csps if c["state"] == OFFLINE)
     never_reported = sum(1 for c in csps if c["state"] == NEVER_REPORTED)
+    absent_72h = _absent_csps(csps)
     printer_problems = sum(1 for c in csps if _device_problem(c, "printer"))
     microatm_problems = sum(1 for c in csps if _device_problem(c, "microatm"))
     biometric_problems = sum(1 for c in csps if _device_problem(c, "biometric"))
@@ -257,7 +284,7 @@ def fleet():
     csv_url = url_for("ui.fleet_csv") + qs(page=None, refresh=None)
 
     return render_template("fleet.html", csps=page_csps, total=total_before_filter, matched=matched,
-                          online=online, stale=stale, offline=offline, never_reported=never_reported,
+                          online=online, stale=stale, offline=offline, never_reported=never_reported, absent_72h=absent_72h,
                           window=ONLINE_WINDOW_MIN, printer_problems=printer_problems,
                           microatm_problems=microatm_problems,
                           biometric_problems=biometric_problems, gps_problems=gps_problems,
@@ -269,7 +296,7 @@ def fleet():
 
 
 @ui_bp.route("/fleet.csv")
-@read_access_required
+@login_required
 def fleet_csv():
     """CSV export of the CURRENT FILTER (not the current page) - an operator
     exporting "problems only" should get every matching row, not just
@@ -295,6 +322,9 @@ def fleet_csv():
                          c["biometric_state"], c["gps_state"], c["last_seen"] or ""]
                         + [(f"{c[dev + '_diag']['health_state']}/{c[dev + '_diag']['severity']}"
                             if c.get(dev + "_diag") else "") for dev in _DEVICES])
+    with get_connection() as conn:
+        record_audit(conn, session.get("admin_login", "admin"), "export_fleet_csv", "", "%d rows" % len(csps))
+        conn.commit()
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=csp_fleet.csv"})
 

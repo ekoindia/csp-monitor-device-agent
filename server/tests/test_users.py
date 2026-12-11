@@ -134,8 +134,9 @@ class ViewerAccess(UsersBase):
     def test_after_choosing_a_password_the_viewer_sees_the_monitoring_pages(self):
         self.report(diag("DRIVER_ISSUE", "high", [finding()], summary="Windows reports error code 28"))
         self.viewer_ready()
-        for url in ("/", "/fleet.csv", "/software", "/diagnosis-outcomes", "/csp/CSP001", "/account/password", "/lang/hi?next=/"):
+        for url in ("/", "/software", "/diagnosis-outcomes", "/csp/CSP001", "/account/password", "/lang/hi?next=/"):
             self.assertIn(self.client.get(url).status_code, (200, 302), url)
+        self.assertEqual(self.client.get("/fleet.csv").status_code, 403)            # the data export is for the administrator only
         page = self.client.get("/csp/CSP001").get_data(as_text=True)
         self.assertIn("Windows reports error code 28", page)
         self.assertNotIn("Was this right", page)                                  # the feedback buttons are admin-only
