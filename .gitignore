@@ -30,3 +30,8 @@ agent/impact_map.json
 
 # Growth Platform (merged at /growth): live operator data and order history - never commit
 server/growth_platform/data/
+
+# SQLite runtime files
+*.db
+*.db-shm
+*.db-wal
